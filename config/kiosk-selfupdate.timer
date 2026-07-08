@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily timer for IAmRespondingKiosk self-update
+
+[Timer]
+# Runs an hour before the default reboot cron (04:00), so config changes
+# land before the nightly reboot picks up any OS-level updates too.
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

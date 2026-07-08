@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull latest IAmRespondingKiosk config and re-apply it
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/iar-kiosk/.git
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/iar-kiosk
+ExecStart=/usr/bin/git pull --ff-only
+ExecStart=/opt/iar-kiosk/install.sh --skip-clone

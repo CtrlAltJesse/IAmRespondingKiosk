@@ -1,0 +1,6 @@
+// Installed by install.sh -- keeps the OS patched in the background
+// without ever showing a prompt on the kiosk display.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Download-Upgradeable-Packages "1";
+APT::Periodic::AutocleanInterval "7";
+APT::Periodic::Unattended-Upgrade "1";

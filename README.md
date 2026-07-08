@@ -1,128 +1,127 @@
 # IAmRespondingKiosk
-Automate and display an IAmResponding dashboard with a RaspberryPi
 
-Has your existing dashboard broke with IAR's new cookie acceptance screen? Follow the [fix guide here](cookieacceptfix.md).
+Turns a Raspberry Pi into an unattended, self-updating kiosk that boots
+straight into an IAmResponding dashboard — no keyboard, no mouse, no manual
+login, ever.
 
-## Section 0 - PreReqs & Considerations
-The following guide was made with a Raspberry Pi Zero W, which can be bought between $20 and $30 on Amazon, but should work well with any model Pi. The I Am Responding dashboard is a bit laggy on this equipment when you have scrolling involved, but otherwise does a pretty good job. You will also need an microSD card of 8gigs or more, and the right stuff to connect up your RaspberryPi to a monitor (like a HDMI Cable).
+## What it does
 
-You should be able to display other websites with minimal modifications of the below instructions.
+- Installs everything with one script (`install.sh`)
+- Boots directly into a fullscreen browser, no window manager, no cursor,
+  no login prompt (`greetd` + `cage`)
+- Reboots itself on a schedule (`cron`)
+- Logs in unattended and stays logged in across reboots (persistent Chromium
+  profile)
+- Keeps both the OS (`unattended-upgrades`) and its own config
+  (`kiosk-selfupdate.timer`) up to date in the background
 
-## Section 1 - Installing NOOBS on your RaspberryPi
-[Download and Install NOOBS on your RaspberryPi](https://projects.raspberrypi.org/en/projects/raspberry-pi-setting-up)
+## Hardware / OS
 
-Upon first boot, select and install Raspbian Desktop
+- Raspberry Pi OS **Bookworm, Lite** (no desktop environment needed or
+  wanted — this avoids fighting Wayfire/labwc autostart quirks entirely)
+- **RAM:** Chromium wants at least ~1GB to run smoothly. An original Pi Zero
+  W (512MB, single core) will work but can get sluggish under memory
+  pressure. A Pi 3A+, Zero 2 W, or Pi 4 will feel noticeably better.
 
-## Section 2 - Setup SSH access
-On your newly setup RasberryPi, open up a terminal and type `sudo raspi-config`. Using the arrow keys, navigate to *Interface Options* then *SSH*. Select *Yes* when asked if you would like to enable SSH server. Select *Finish* to exit. You will need SSH access to this machine once we have fully set this up. You IP address can be obtained via the `ip addr` command.
-  
-## Section 3 - Chromium Setup
-Either via the terminal on the RaspberryPi or SSH, we need to install Chromium (and update our repo's to ensure we have the latest versions):
+## Quick start
 
-    sudo apt update && sudo apt install -y chromium-browser
-    
-Start Chromium and navigate to `chrome://extensions/`. Delete all extensions, then install [IARInjection](https://chrome.google.com/webstore/detail/iar-injection/oapdkapkhmpljfoaefgihjhgibhcmcda?hl=en-US) & [TamperMonkey](https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo?hl=en). 
+1. **Flash the SD card with Raspberry Pi Imager.** Click the gear icon
+   (Ctrl+Shift+X) before writing to preconfigure hostname, Wi-Fi, locale,
+   and an SSH key. This is what makes the whole setup keyboard/mouse-free —
+   you never plug in a keyboard or monitor for OS setup at all.
 
-For IARInjection, Configure the extension with your IAR login details.
+2. **Boot it and SSH in:**
+   ```
+   ssh youruser@<hostname>.local
+   ```
 
-For TamperMonkey, click on the puzzle piece icon to the right of the URL bar. Then click `Tampermonkey` > `Create a new script`.
+3. **Run the installer:**
+   ```
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)" -- --url https://dashboard.iamresponding.com
+   ```
+   or, from a cloned copy:
+   ```
+   git clone https://github.com/CtrlAltJesse/IAmRespondingKiosk.git
+   cd IAmRespondingKiosk
+   sudo ./install.sh --url https://dashboard.iamresponding.com
+   ```
 
-Delete everything in the `New Userscript` box, and replace with the contents of the [CookieAccept](cookieaccept) file in this directly. At this point, you will likely have to open up a new tab and search for this GitHub repo on the RasPi itself as it is way to much to hand copy.
-*Note: The simpliest search term I can come up with is 'github ctrlaltjesse iar' to get right to this repo.*
+4. **Reboot and attach the display:**
+   ```
+   sudo reboot
+   ```
+   The Pi boots straight to the dashboard, fullscreen, with no login step.
 
-Once copied over, hit [Ctrl] + [S] to save the document.
+## Configuration
 
-To test, navigate to `dashboard.iamresponding.com`, you should now be logged into your dashboard with no manual steps needed.
+All options are flags on `install.sh`. Whatever you pass on the first run
+is saved to `/etc/default/iar-kiosk` and reused automatically by the nightly
+self-update, so you only need to set these once.
 
-## Section 3 - Package & Final Setup
-Either via the terminal on the RaspberryPi or SSH, we need to set some stuff up. To install the packages we need:
+| Flag | Default | Description |
+|---|---|---|
+| `--url URL` | `https://dashboard.iamresponding.com` | Dashboard URL to display |
+| `--user NAME` | `kiosk` | Dedicated system user the browser runs as |
+| `--reboot-cron EXPR` | `0 4 * * *` | Cron schedule for the nightly reboot |
+| `--repo URL` | this repo | Where self-updates are pulled from |
+| `--no-extension` | off | Skip loading the cookie-consent helper extension |
+| `--skip-clone` | off | Use the script's own directory instead of cloning to `/opt/iar-kiosk` (useful when testing local changes before pushing) |
 
-    sudo apt install -y matchbox-window-manager nodm
+To change settings later, just re-run `install.sh` with new flags (locally,
+or over SSH) — it's fully idempotent.
 
-Set up nodm
-Edit /etc/default/nodm with your favorite text editor, or use nano:
+## How it fits together
 
-    sudo nano /etc/default/nodm
-    
-When in nano, type or copy in the following:
+- **`install.sh`** — the only thing you run by hand. Installs packages,
+  creates the kiosk user, writes `/etc/greetd/config.toml`, drops the reboot
+  cron job, configures `unattended-upgrades`, and installs the self-update
+  timer. Safe to re-run any time.
+- **`config/20auto-upgrades`** — non-interactive `unattended-upgrades`
+  config (no TUI prompt during install).
+- **`config/kiosk-selfupdate.{service,timer}`** — runs nightly at 03:00,
+  `git pull`s this repo into `/opt/iar-kiosk`, and re-runs `install.sh` so
+  config changes roll out to the device without anyone touching it. Per-device
+  settings (URL, user, reboot time) are read from `/etc/default/iar-kiosk`
+  and are never overwritten by a pull.
+- **`extensions/iar-autologin/`** — a small unpacked Chromium extension that
+  auto-dismisses cookie/consent banners so the kiosk never gets stuck
+  waiting on a click no one is there to make. It does **not** handle
+  credentials — actual login persistence comes from Chromium's
+  `--user-data-dir` profile, which keeps the session cookie across reboots.
+  Update the `SELECTORS` in `cookie-consent.js` to match the real banner on
+  your dashboard.
 
-    NODM_ENABLED=true
-    NODM_USER=pi
+## Why greetd + cage instead of a desktop environment
 
-To exit nano [Ctrl]+[x], hitting [y] when asking if it wants you to save.
+Raspberry Pi OS Bookworm defaults to Wayland, and the usual desktop
+autostart mechanisms (Wayfire/labwc `autostart`, LXDE autostart files) are a
+common source of flaky kiosk behavior — browser opening on the wrong HDMI
+port, a few seconds of visible desktop before the browser launches, cursor
+hiding tools like `unclutter` not working under Wayland at all.
 
-Please note that if you changed your username from 'pi' during setup, you'll need to change it here. I'm assuming you didn't change it.
+`greetd` sidesteps all of that: it's a minimal login manager built
+specifically to auto-start one command as one user, and `cage` is a Wayland
+compositor that does exactly one thing — run a single app fullscreen, no
+window manager, no desktop, no cursor unless something moves one. If
+Chromium crashes, `greetd` restarts the session automatically.
 
-Next, we need to tell the Raspberry Pi to launch the browser at boot and disable some of the power settings as this is a non-interactive display board.
+## Troubleshooting
 
-To do this, create a new file called '.xsession' in /home/pi (/home/pi/.xsession). Save the following to it: 
+- **Nothing shows up on boot:** `systemctl status greetd` and
+  `journalctl -u greetd -b` on the console (or over SSH).
+- **Test the kiosk command manually:** log in on the physical console as the
+  kiosk user and run the `cage -s -- chromium ...` command from
+  `/etc/greetd/config.toml` directly — `-s` lets you switch back to another
+  VT if something goes wrong.
+- **Confirm the reboot job is installed:** `cat /etc/cron.d/kiosk-reboot`
+- **Confirm self-update is running:** `systemctl list-timers kiosk-selfupdate`
 
-    #!/bin/bash
-    xset -dpms     # disable DPMS (Energy Star) features.
-    xset s off       # disable screen saver
-    xset s noblank # don't blank the video device
-    chromium-browser --kiosk https://dashboard.iamresponding.com & exec matchbox-window-manager
-    
-To exit nano [Ctrl]+[x], hitting [y] when asking if it wants you to save.
-    
-You should now be able to exit and test out your setup by rebooting the machine:
+## Security notes
 
-    sudo shutdown -r now
-    
-When you computer reboots, it should launch into the dashboard for I Am Responding automatically.
-
-## Section 4 - Other things you may want to do
-### Automatic Reboot
-If you are in the IAmResponding browser window, hit [Ctrl]+[Alt]+[F1] to get to a console.
-
-Navigate to crontab, which is where you tell your Pi to run commands at a specified time:
-
-    sudo nano /etc/crontab
-    
-And paste in the following command: (note - `0 2 * * 2` effectively tells the machine `Tuesday at 2am`. [Crontab.guru](https://crontab.guru/) is a great resource to find another time.
-
-    0 2 * * 2 root reboot
-    
-To exit nano [Ctrl]+[x], hitting [y] when asking if it wants you to save.
-
-### Automated Updates
-Updates are a good idea to keep the machine running with modern code and security patches. To have updates run automatically, install and configure `Unattended-Upgrades`
-
-    sudo apt install -y unattended-upgrades
-    
-Then configure the package:
-
-    sudo dpkg-reconfigure --priority=low unattended-upgrades
-    
-Highlight and hit [Yes] on the dialoge that comes up.
-
-### Get rid of the mouse pointer
-To get rid of the mouse pointer, simply install `Unclutter`
-
-    sudo apt install -y unclutter
-
-You're done!
-
-## References
-### Section 1
-https://projects.raspberrypi.org/en/projects/raspberry-pi-setting-up
-
-### Section 2
-https://chrome.google.com/webstore/detail/iar-injection/oapdkapkhmpljfoaefgihjhgibhcmcda?hl=en-US
-
-### Section 3
-https://www.raspberrypi.org/forums/viewtopic.php?p=994796#p994796
-
-### Section 4
-https://www.raspberrypi.org/forums/viewtopic.php?t=126106
-
-https://crontab.guru/#0_2_*_*_2
-
-https://help.ubuntu.com/community/AutomaticSecurityUpdates
-
-## To Do
-[X] Need to find a way to get rid of mouse pointer
-
-[X] Auto scheduled reboot
-
-[X] Auto scheduled updates
+- The kiosk runs as a dedicated, unprivileged `kiosk` user — never the
+  default `pi` account.
+- If you're managing more than one of these (multiple stations, multiple
+  screens), consider putting each device on a private mesh network (e.g.
+  Tailscale/WireGuard) rather than exposing SSH publicly — the self-update
+  timer only needs outbound access to pull from GitHub, and you still get
+  remote shell access for maintenance without opening any inbound ports.
