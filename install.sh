@@ -473,7 +473,9 @@ EOF
     note "zram swap is already provided by the OS; leaving zramswap.service off"
   elif unit_exists zramswap.service || ((DRY_RUN)); then
     enable_unit zramswap.service
-    systemctl is-active --quiet zramswap.service 2>/dev/null || run systemctl start zramswap.service
+    # Not fatal: swap is tuning, the kiosk must still get installed.
+    systemctl is-active --quiet zramswap.service 2>/dev/null || run systemctl start zramswap.service \
+      || warn "could not start zram swap now (see: journalctl -u zramswap); it will be retried at boot"
   fi
 
   # GPU driver needed by cage/Wayland.
