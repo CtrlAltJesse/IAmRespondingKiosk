@@ -17,6 +17,7 @@ INSTALL_DIR=/opt/iar-kiosk
 CONF_DIR=/etc/iar-kiosk
 CONF="$CONF_DIR/kiosk.conf"
 STATE_DIR=/var/lib/iar-kiosk
+CHROMIUM_POLICY=/etc/chromium/policies/managed/iar-kiosk.json
 REPO_URL="${IAR_KIOSK_REPO:-https://github.com/CtrlAltJesse/IAmRespondingKiosk.git}"
 KIOSK_USER=kiosk
 DEFAULT_URL=https://dashboard.iamresponding.com
@@ -464,6 +465,10 @@ install_units() {
   changed_since_start /etc/systemd/journald.conf.d/iar-kiosk.conf systemd-journald.service && JOURNALD_RESTART=1
   copy_file "$SRC_DIR/config/20auto-upgrades"      /etc/apt/apt.conf.d/20auto-upgrades 0644
   copy_file "$SRC_DIR/config/52iar-kiosk-upgrades" /etc/apt/apt.conf.d/52iar-kiosk-upgrades 0644
+  # Nobody can click a browser pop-up on a kiosk, so stop Chromium from showing
+  # any: no "Save password?" bubble after the auto-login (it covers part of the
+  # dashboard until the next restart) and no notification/location prompts.
+  copy_file "$SRC_DIR/config/chromium-policy.json" "$CHROMIUM_POLICY" 0644
 }
 
 boot_dir() {
@@ -665,6 +670,7 @@ uninstall() {
   remove_file /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf
   remove_file /etc/systemd/journald.conf.d/iar-kiosk.conf
   remove_file /etc/apt/apt.conf.d/52iar-kiosk-upgrades
+  remove_file "$CHROMIUM_POLICY"
   run systemctl daemon-reload
 
   local boot

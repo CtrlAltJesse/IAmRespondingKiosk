@@ -29,6 +29,7 @@ fi
 
 echo "== extension"
 node -e 'JSON.parse(require("fs").readFileSync("extensions/iar-autologin/manifest.json","utf8"))' || fail manifest.json
+node -e 'JSON.parse(require("fs").readFileSync("config/chromium-policy.json","utf8"))' || fail chromium-policy.json
 node --check extensions/iar-autologin/content.js || fail content.js
 sed 's/__IAR_[A-Z]*__/""/g' extensions/iar-autologin/config.js.tpl >"$tmp/config.js"
 node --check "$tmp/config.js" || fail config.js.tpl
