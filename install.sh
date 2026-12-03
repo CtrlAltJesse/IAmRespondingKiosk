@@ -679,7 +679,12 @@ uninstall() {
     run systemctl set-default "$(<"$STATE_DIR/previous-default-target")"
   fi
 
-  if id -u "$KIOSK_USER" >/dev/null 2>&1; then run userdel --remove "$KIOSK_USER" 2>/dev/null || true; fi
+  if id -u "$KIOSK_USER" >/dev/null 2>&1; then
+    # userdel refuses while the user's systemd --user manager is still running.
+    run loginctl terminate-user "$KIOSK_USER" 2>/dev/null || true
+    run systemctl stop "user@$(id -u "$KIOSK_USER").service" || true
+    run userdel --remove "$KIOSK_USER" || warn "could not remove user $KIOSK_USER; run: sudo userdel --remove $KIOSK_USER"
+  fi
   [[ -e "$CONF_DIR" ]] && run rm -rf "$CONF_DIR"      # includes the stored credentials
   [[ -e "$INSTALL_DIR" ]] && run rm -rf "$INSTALL_DIR"
   [[ -e "$STATE_DIR" ]] && run rm -rf "$STATE_DIR"
