@@ -18,6 +18,9 @@ TTYVTDisallocate=yes
 StandardInput=tty
 StandardOutput=journal
 StandardError=journal
+# PAMName+TTYPath moves the browser into a logind session scope, so its
+# output is NOT tagged with this unit. Tag it instead:  journalctl -t iar-kiosk
+SyslogIdentifier=iar-kiosk
 UtmpIdentifier=tty1
 UtmpMode=user
 
@@ -33,12 +36,16 @@ RuntimeDirectoryMode=0700
 # Runs as root ("+"): renders kiosk.env and the extension's config.js.
 ExecStartPre=+/opt/iar-kiosk/scripts/render-config.sh
 
+# --no-memcheck is handled by the Raspberry Pi chromium wrapper: on <=512 MB
+# boards it would otherwise wait on a "low memory" dialog nobody can click.
+# Plain Chromium ignores it.
 # For audible alerts Chromium needs --autoplay-policy=no-user-gesture-required.
 # It is disabled by default; enable it with
 #   CHROMIUM_FLAGS="--autoplay-policy=no-user-gesture-required"
 # in /etc/iar-kiosk/kiosk.conf (passed in via $CHROMIUM_EXTRA_FLAGS).
 ExecStart=/usr/bin/cage -s -- ${CHROMIUM_BIN} \
     --kiosk \
+    --no-memcheck \
     --ozone-platform=wayland \
     --user-data-dir=/run/iar-kiosk/profile \
     --load-extension=/opt/iar-kiosk/extensions/iar-autologin \

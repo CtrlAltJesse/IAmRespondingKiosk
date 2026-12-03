@@ -21,6 +21,7 @@ read -r -a extra_flags <<<"${CHROMIUM_EXTRA_FLAGS:-}"
 # in /etc/iar-kiosk/kiosk.conf (disabled by default).
 exec "${CHROMIUM_BIN:-chromium}" \
   --kiosk \
+  --no-memcheck \
   --ozone-platform=x11 \
   --user-data-dir=/run/iar-kiosk/profile \
   --load-extension=/opt/iar-kiosk/extensions/iar-autologin \
