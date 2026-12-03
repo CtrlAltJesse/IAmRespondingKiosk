@@ -1,0 +1,5 @@
+# Rendered at service start; contains credentials.
+extensions/iar-autologin/config.js
+
+# Test dependencies
+tests/node_modules/

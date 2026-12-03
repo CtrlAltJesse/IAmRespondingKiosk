@@ -1,0 +1,2 @@
+/* Animations cost a lot of CPU on a Pi 3B+ and add nothing on a wall display. */
+*{animation:none!important;transition:none!important;scroll-behavior:auto!important}

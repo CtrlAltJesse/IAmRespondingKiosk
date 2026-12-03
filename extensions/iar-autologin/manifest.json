@@ -1,15 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "IAR Kiosk Helper",
-  "version": "1.1.0",
-  "description": "Auto-dismisses the cookie/consent banner (incl. IAR's #rcc-confirm-button) on the dashboard so the kiosk never sits waiting for a click that will never come. Does not touch login forms or credentials.",
+  "name": "IAR Kiosk Auto-Login",
+  "version": "2.0.0",
+  "description": "Accepts the IAmResponding cookie banner, signs in once with the kiosk's configured account, and disables page animations.",
   "content_scripts": [
     {
-      "matches": [
-        "https://dashboard.iamresponding.com/*",
-        "https://*.iamresponding.com/*"
-      ],
-      "js": ["cookie-consent.js"],
+      "matches": ["https://*.iamresponding.com/*"],
+      "js": ["config.js", "content.js"],
+      "css": ["kiosk.css"],
       "run_at": "document_idle"
     }
   ]
