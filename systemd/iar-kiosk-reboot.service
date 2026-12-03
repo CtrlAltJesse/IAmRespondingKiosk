@@ -1,0 +1,6 @@
+[Unit]
+Description=Weekly reboot of the IAmResponding kiosk
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block reboot

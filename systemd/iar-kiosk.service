@@ -1,0 +1,64 @@
+[Unit]
+Description=IAmResponding kiosk (cage + Chromium on tty1)
+Documentation=https://github.com/CtrlAltJesse/IAmRespondingKiosk
+After=systemd-user-sessions.service network-online.target getty@tty1.service
+Wants=network-online.target
+Conflicts=getty@tty1.service
+# Keep restarting forever; never give up after a burst of crashes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=kiosk
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+
+# kiosk.env is regenerated from /etc/iar-kiosk/kiosk.conf by the
+# ExecStartPre below; systemd re-reads it before ExecStart runs.
+EnvironmentFile=/etc/iar-kiosk/kiosk.env
+
+# Chromium profile lives on tmpfs (/run/iar-kiosk): no SD card wear, and
+# every start is a clean session.
+RuntimeDirectory=iar-kiosk
+RuntimeDirectoryMode=0700
+
+# Runs as root ("+"): renders kiosk.env and the extension's config.js.
+ExecStartPre=+/opt/iar-kiosk/scripts/render-config.sh
+
+# For audible alerts Chromium needs --autoplay-policy=no-user-gesture-required.
+# It is disabled by default; enable it with
+#   CHROMIUM_FLAGS="--autoplay-policy=no-user-gesture-required"
+# in /etc/iar-kiosk/kiosk.conf (passed in via $CHROMIUM_EXTRA_FLAGS).
+ExecStart=/usr/bin/cage -s -- ${CHROMIUM_BIN} \
+    --kiosk \
+    --ozone-platform=wayland \
+    --user-data-dir=/run/iar-kiosk/profile \
+    --load-extension=/opt/iar-kiosk/extensions/iar-autologin \
+    --noerrdialogs \
+    --disable-session-crashed-bubble \
+    --disable-infobars \
+    --no-first-run \
+    --disable-sync \
+    --disable-component-update \
+    --disable-background-networking \
+    --disable-features=Translate,MediaRouter \
+    --password-store=basic \
+    --disable-smooth-scrolling \
+    --renderer-process-limit=1 \
+    --disk-cache-size=52428800 \
+    $CHROMIUM_EXTRA_FLAGS \
+    ${KIOSK_URL}
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

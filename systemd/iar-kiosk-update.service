@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the IAmResponding kiosk from git
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/iar-kiosk/.git
+
+[Service]
+Type=oneshot
+ExecStart=/opt/iar-kiosk/scripts/update.sh
+TimeoutStartSec=30min

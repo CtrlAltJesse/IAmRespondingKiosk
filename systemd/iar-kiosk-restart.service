@@ -1,0 +1,6 @@
+[Unit]
+Description=Nightly restart of the IAmResponding kiosk browser
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart iar-kiosk.service

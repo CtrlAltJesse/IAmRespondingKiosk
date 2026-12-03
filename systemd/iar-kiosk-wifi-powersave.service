@@ -1,0 +1,13 @@
+[Unit]
+Description=Disable Wi-Fi power saving on wlan0 (IAmResponding kiosk)
+ConditionPathExists=/sys/class/net/wlan0
+After=sys-subsystem-net-devices-wlan0.device network-pre.target
+Wants=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iw dev wlan0 set power_save off
+
+[Install]
+WantedBy=multi-user.target

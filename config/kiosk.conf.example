@@ -1,0 +1,27 @@
+# /etc/iar-kiosk/kiosk.conf -- written by install.sh (owner root:root, mode 0600).
+# Sourced by bash: quote values that contain spaces or special characters.
+# After editing:  sudo systemctl restart iar-kiosk
+# (RESOLUTION, KIOSK_BRANCH and KIOSK_DISPLAY need: sudo /opt/iar-kiosk/install.sh --skip-clone)
+
+# Dashboard to display.
+KIOSK_URL=https://dashboard.iamresponding.com
+
+# IAmResponding account used by the auto-login extension.
+IAR_USER=
+IAR_PASS=
+
+# Optional: force the HDMI mode via the kernel "video=" parameter (needs a reboot).
+# Only added to cmdline.txt if no video= parameter is present yet.
+#RESOLUTION=1920x1080@60
+
+# Optional: Chromium zoom factor, e.g. 0.8 to fit more on a small screen.
+#DEVICE_SCALE=1.0
+
+# Optional: extra Chromium flags. For audible alerts use:
+#CHROMIUM_FLAGS="--autoplay-policy=no-user-gesture-required"
+
+# Git branch to track for updates. Empty = newest release tag (or master if none).
+KIOSK_BRANCH=
+
+# wayland (cage, default) or x11 (xinit fallback, set by install.sh --x11).
+KIOSK_DISPLAY=wayland

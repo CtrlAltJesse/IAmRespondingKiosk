@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly IAmResponding kiosk self-update
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

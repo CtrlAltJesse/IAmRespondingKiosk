@@ -1,0 +1,18 @@
+// Installed by IAmRespondingKiosk as /etc/apt/apt.conf.d/52iar-kiosk-upgrades.
+// Adds the Raspberry Pi archive to unattended-upgrades (Debian's own
+// 50unattended-upgrades already covers Debian and Debian-Security; lists in
+// later files are appended, so the Debian lines below are just belt and braces).
+//
+// Confirm the origin/label values on your image with:
+//   apt-cache policy | grep -E 'o=|release'
+// The Raspberry Pi archive should show o=Raspberry Pi Foundation,l=Raspberry Pi Foundation.
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename},label=Debian";
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+        "origin=Debian,codename=${distro_codename}-updates";
+        "origin=Raspberry Pi Foundation,codename=${distro_codename},label=Raspberry Pi Foundation";
+};
+
+// The kiosk reboots itself weekly (iar-kiosk-reboot.timer); never reboot mid-shift.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";

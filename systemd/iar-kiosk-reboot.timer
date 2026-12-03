@@ -1,0 +1,10 @@
+[Unit]
+Description=Reboot the IAmResponding kiosk weekly (Tuesday 02:00)
+
+[Timer]
+OnCalendar=Tue *-*-* 02:00:00
+# Never "catch up" a missed reboot at boot time.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

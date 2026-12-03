@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart the IAmResponding kiosk browser nightly at 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target

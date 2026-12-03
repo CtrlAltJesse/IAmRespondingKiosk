@@ -1,0 +1,9 @@
+[Unit]
+Description=IAmResponding kiosk health check
+
+[Service]
+Type=oneshot
+ExecStart=/opt/iar-kiosk/scripts/healthcheck.sh
+# Remembers "network was down" between runs.
+RuntimeDirectory=iar-kiosk-health
+RuntimeDirectoryPreserve=yes
