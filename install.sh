@@ -114,6 +114,16 @@ conf_get() {
   )
 }
 
+# changed_since_start FILE SERVICE: FILE is newer than SERVICE's last start,
+# e.g. because an earlier run wrote it and was interrupted before restarting.
+changed_since_start() {
+  local started
+  started="$(systemctl show -P ActiveEnterTimestamp "$2" 2>/dev/null || true)"
+  [[ -f "$1" && -n "$started" ]] || return 1
+  started="$(date -d "$started" +%s 2>/dev/null)" || return 1
+  (($(stat -c %Y "$1") > started))
+}
+
 pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
 unit_exists()   { [[ -n "$(systemctl list-unit-files --no-legend "$1" 2>/dev/null)" ]]; }
 
@@ -441,8 +451,10 @@ install_units() {
   say "Installing system configuration"
   copy_file "$SRC_DIR/config/watchdog.conf"        /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf 0644
   WATCHDOG_REEXEC=$LAST_WRITTEN
+  [[ "$(systemctl show -P RuntimeWatchdogUSec 2>/dev/null || true)" == 15s ]] || WATCHDOG_REEXEC=1
   copy_file "$SRC_DIR/config/journald.conf"        /etc/systemd/journald.conf.d/iar-kiosk.conf 0644
   JOURNALD_RESTART=$LAST_WRITTEN
+  changed_since_start /etc/systemd/journald.conf.d/iar-kiosk.conf systemd-journald.service && JOURNALD_RESTART=1
   copy_file "$SRC_DIR/config/20auto-upgrades"      /etc/apt/apt.conf.d/20auto-upgrades 0644
   copy_file "$SRC_DIR/config/52iar-kiosk-upgrades" /etc/apt/apt.conf.d/52iar-kiosk-upgrades 0644
 }
