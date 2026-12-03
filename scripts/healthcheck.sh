@@ -43,6 +43,15 @@ if command -v vcgencmd >/dev/null 2>&1; then
   fi
 fi
 
+# --- Memory (Chromium on a 1 GB Pi 3B+ runs close to the limit) ---------------
+mem_avail=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+swap_used=$(awk '/^SwapTotal:/ {t=$2} /^SwapFree:/ {f=$2} END {print int((t-f)/1024)}' /proc/meminfo)
+if ((mem_avail < 100)); then
+  warn "memory: only ${mem_avail} MB available, ${swap_used} MB swap in use"
+else
+  info "memory: ${mem_avail} MB available, ${swap_used} MB swap in use"
+fi
+
 # --- Network ---------------------------------------------------------------
 host=""
 if [[ -r "$ENV_FILE" ]]; then
