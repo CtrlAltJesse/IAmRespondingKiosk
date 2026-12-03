@@ -597,7 +597,7 @@ summary() {
   note "Code          : $INSTALL_DIR @ $(git -C "$INSTALL_DIR" describe --tags --always 2>/dev/null || echo 'local copy')"
   note "Updates       : ${KIOSK_BRANCH:-newest release tag} (nightly, iar-kiosk-update.timer)"
   note "Settings      : $CONF"
-  note "Logs          : journalctl -u iar-kiosk -f"
+  note "Logs          : journalctl -t iar-kiosk -f   (service events: -u iar-kiosk)"
   note "Schedules     : browser restart 03:00 daily, reboot Tuesday 02:00, health check every 5 min"
   if ((${#WARNINGS[@]})); then
     echo

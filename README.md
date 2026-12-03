@@ -73,7 +73,8 @@ commit `config.js`.
 ## Logs
 
 ```sh
-journalctl -u iar-kiosk -f                 # browser / cage
+journalctl -t iar-kiosk -f                 # browser and cage output (errors, crashes)
+journalctl -u iar-kiosk -f                 # service starts, stops and restarts
 journalctl -u iar-kiosk-healthcheck -n 50  # network, temperature, throttling
 journalctl -u iar-kiosk-update             # self-updates
 systemctl list-timers 'iar-kiosk*'         # schedules
@@ -108,7 +109,7 @@ Packages are left installed.
 ## Troubleshooting
 
 **Black screen / nothing on HDMI**
-- Check `systemctl status iar-kiosk` and `journalctl -u iar-kiosk -b`.
+- Check `systemctl status iar-kiosk` and `journalctl -t iar-kiosk -b` (browser output).
 - Make sure `/boot/firmware/config.txt` contains `dtoverlay=vc4-kms-v3d`
   (the installer adds it), then reboot.
 - If the monitor shows "no signal", set `RESOLUTION=1920x1080@60` (or your
