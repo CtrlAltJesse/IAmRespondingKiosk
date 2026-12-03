@@ -1,127 +1,164 @@
 # IAmRespondingKiosk
 
-Turns a Raspberry Pi into an unattended, self-updating kiosk that boots
-straight into an IAmResponding dashboard — no keyboard, no mouse, no manual
-login, ever.
+Turns a Raspberry Pi into a wall display that boots straight into your
+IAmResponding dashboard and logs itself in. There's no desktop, no keyboard and
+no mouse. It is built for Raspberry Pi OS Lite (Bookworm or Trixie) on a
+Pi 3B+ (1 GB), and works on newer Pis too.
 
-## What it does
+Chromium runs fullscreen under [cage](https://github.com/cage-kiosk/cage) as an
+unprivileged `kiosk` user. A small bundled extension accepts the cookie banner
+and signs in. systemd restarts the browser if it crashes, nightly at 03:00, and
+when the network comes back after an outage. It also reboots the Pi weekly and
+updates the kiosk itself nightly.
 
-- Installs everything with one script (`install.sh`)
-- Boots directly into a fullscreen browser, no window manager, no cursor,
-  no login prompt (`greetd` + `cage`)
-- Reboots itself on a schedule (`cron`)
-- Logs in unattended and stays logged in across reboots (persistent Chromium
-  profile)
-- Keeps both the OS (`unattended-upgrades`) and its own config
-  (`kiosk-selfupdate.timer`) up to date in the background
+The old manual guide (nodm, matchbox, Tampermonkey) is kept in
+[docs/legacy/](docs/legacy/README.md).
 
-## Hardware / OS
+## Install
 
-- Raspberry Pi OS **Bookworm, Lite** (no desktop environment needed or
-  wanted — this avoids fighting Wayfire/labwc autostart quirks entirely)
-- **RAM:** Chromium wants at least ~1GB to run smoothly. An original Pi Zero
-  W (512MB, single core) will work but can get sluggish under memory
-  pressure. A Pi 3A+, Zero 2 W, or Pi 4 will feel noticeably better.
+1. Flash **Raspberry Pi OS Lite** with Raspberry Pi Imager. In its settings, set
+   the hostname, Wi-Fi, time zone and an SSH key.
+2. SSH in and run:
 
-## Quick start
-
-1. **Flash the SD card with Raspberry Pi Imager.** Click the gear icon
-   (Ctrl+Shift+X) before writing to preconfigure hostname, Wi-Fi, locale,
-   and an SSH key. This is what makes the whole setup keyboard/mouse-free —
-   you never plug in a keyboard or monitor for OS setup at all.
-
-2. **Boot it and SSH in:**
-   ```
-   ssh youruser@<hostname>.local
+   ```sh
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)"
    ```
 
-3. **Run the installer:**
-   ```
-   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)" -- --url https://dashboard.iamresponding.com
-   ```
-   or, from a cloned copy:
-   ```
-   git clone https://github.com/CtrlAltJesse/IAmRespondingKiosk.git
-   cd IAmRespondingKiosk
-   sudo ./install.sh --url https://dashboard.iamresponding.com
-   ```
+3. Enter your IAmResponding username and password when asked, then say yes to
+   the reboot.
 
-4. **Reboot and attach the display:**
-   ```
-   sudo reboot
-   ```
-   The Pi boots straight to the dashboard, fullscreen, with no login step.
+For unattended installs, pass the settings as environment variables:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh -o install.sh
+sudo IAR_USER=station1 IAR_PASS='secret' KIOSK_URL=https://dashboard.iamresponding.com bash install.sh
+```
+
+Re-running the installer is safe: a second run changes nothing.
+
+### Installer flags
+
+| Flag | Meaning |
+|---|---|
+| `--url URL` | Dashboard URL (default `https://dashboard.iamresponding.com`) |
+| `--branch NAME` | Install and follow this git branch (default: newest release tag, else `master`) |
+| `--x11` | Use the X11 fallback (`xinit`, no window manager) instead of cage/Wayland |
+| `--skip-clone` | Use the files next to `install.sh` instead of cloning from GitHub |
+| `--dry-run` | Show what would change, change nothing |
+| `--uninstall` | Remove the kiosk (see below) |
 
 ## Configuration
 
-All options are flags on `install.sh`. Whatever you pass on the first run
-is saved to `/etc/default/iar-kiosk` and reused automatically by the nightly
-self-update, so you only need to set these once.
+Settings live in `/etc/iar-kiosk/kiosk.conf` (root only, mode 0600). See
+[config/kiosk.conf.example](config/kiosk.conf.example).
 
-| Flag | Default | Description |
-|---|---|---|
-| `--url URL` | `https://dashboard.iamresponding.com` | Dashboard URL to display |
-| `--user NAME` | `kiosk` | Dedicated system user the browser runs as |
-| `--reboot-cron EXPR` | `0 4 * * *` | Cron schedule for the nightly reboot |
-| `--repo URL` | this repo | Where self-updates are pulled from |
-| `--no-extension` | off | Skip loading the cookie-consent helper extension |
-| `--skip-clone` | off | Use the script's own directory instead of cloning to `/opt/iar-kiosk` (useful when testing local changes before pushing) |
+| Setting | Meaning |
+|---|---|
+| `KIOSK_URL` | Page to show |
+| `IAR_USER`, `IAR_PASS` | Account the extension signs in with |
+| `RESOLUTION` | Optional, e.g. `1920x1080@60`. Added as `video=HDMI-A-1:…` to `cmdline.txt` |
+| `DEVICE_SCALE` | Optional Chromium zoom, e.g. `0.8` to fit more on screen |
+| `CHROMIUM_FLAGS` | Optional extra Chromium flags (see audible alerts below) |
+| `KIOSK_BRANCH` | Branch to follow for updates (empty = newest tag) |
+| `KIOSK_DISPLAY` | `wayland` (default) or `x11` |
 
-To change settings later, just re-run `install.sh` with new flags (locally,
-or over SSH) — it's fully idempotent.
+After editing, run `sudo systemctl restart iar-kiosk`. `RESOLUTION`,
+`KIOSK_BRANCH` and `KIOSK_DISPLAY` also need
+`sudo /opt/iar-kiosk/install.sh --skip-clone`, and `RESOLUTION` needs a reboot.
 
-## How it fits together
+The credentials are stored in `kiosk.conf` and in the extension's generated
+`config.js` (owner root, group kiosk, mode 0640), and nowhere else. Never
+commit `config.js`.
 
-- **`install.sh`** — the only thing you run by hand. Installs packages,
-  creates the kiosk user, writes `/etc/greetd/config.toml`, drops the reboot
-  cron job, configures `unattended-upgrades`, and installs the self-update
-  timer. Safe to re-run any time.
-- **`config/20auto-upgrades`** — non-interactive `unattended-upgrades`
-  config (no TUI prompt during install).
-- **`config/kiosk-selfupdate.{service,timer}`** — runs nightly at 03:00,
-  `git pull`s this repo into `/opt/iar-kiosk`, and re-runs `install.sh` so
-  config changes roll out to the device without anyone touching it. Per-device
-  settings (URL, user, reboot time) are read from `/etc/default/iar-kiosk`
-  and are never overwritten by a pull.
-- **`extensions/iar-autologin/`** — a small unpacked Chromium extension that
-  auto-dismisses cookie/consent banners so the kiosk never gets stuck
-  waiting on a click no one is there to make. It does **not** handle
-  credentials — actual login persistence comes from Chromium's
-  `--user-data-dir` profile, which keeps the session cookie across reboots.
-  Update the `SELECTORS` in `cookie-consent.js` to match the real banner on
-  your dashboard.
+## Logs
 
-## Why greetd + cage instead of a desktop environment
+```sh
+journalctl -u iar-kiosk -f                 # browser / cage
+journalctl -u iar-kiosk-healthcheck -n 50  # network, temperature, throttling
+journalctl -u iar-kiosk-update             # self-updates
+systemctl list-timers 'iar-kiosk*'         # schedules
+```
 
-Raspberry Pi OS Bookworm defaults to Wayland, and the usual desktop
-autostart mechanisms (Wayfire/labwc `autostart`, LXDE autostart files) are a
-common source of flaky kiosk behavior — browser opening on the wrong HDMI
-port, a few seconds of visible desktop before the browser launches, cursor
-hiding tools like `unclutter` not working under Wayland at all.
+Logs are kept in RAM only, to spare the SD card, so they are lost on reboot.
 
-`greetd` sidesteps all of that: it's a minimal login manager built
-specifically to auto-start one command as one user, and `cage` is a Wayland
-compositor that does exactly one thing — run a single app fullscreen, no
-window manager, no desktop, no cursor unless something moves one. If
-Chromium crashes, `greetd` restarts the session automatically.
+## Updating
+
+Updates happen nightly. To update now:
+
+```sh
+sudo systemctl start iar-kiosk-update
+```
+
+The updater checks out the newest release tag, or your `--branch`. It
+syntax-checks the scripts, re-runs the installer and restarts the kiosk. If
+anything fails, it rolls back to the previous version. OS packages, including
+Raspberry Pi kernel and firmware, update through `unattended-upgrades`.
+
+## Uninstalling
+
+```sh
+sudo /opt/iar-kiosk/install.sh --uninstall
+```
+
+This removes the services, the `kiosk` user, `/opt/iar-kiosk` and
+`/etc/iar-kiosk` (including the stored password). It also re-enables any
+services the installer turned off and restores the previous boot target.
+Packages are left installed.
 
 ## Troubleshooting
 
-- **Nothing shows up on boot:** `systemctl status greetd` and
-  `journalctl -u greetd -b` on the console (or over SSH).
-- **Test the kiosk command manually:** log in on the physical console as the
-  kiosk user and run the `cage -s -- chromium ...` command from
-  `/etc/greetd/config.toml` directly — `-s` lets you switch back to another
-  VT if something goes wrong.
-- **Confirm the reboot job is installed:** `cat /etc/cron.d/kiosk-reboot`
-- **Confirm self-update is running:** `systemctl list-timers kiosk-selfupdate`
+**Black screen / nothing on HDMI**
+- Check `systemctl status iar-kiosk` and `journalctl -u iar-kiosk -b`.
+- Make sure `/boot/firmware/config.txt` contains `dtoverlay=vc4-kms-v3d`
+  (the installer adds it), then reboot.
+- If the monitor shows "no signal", set `RESOLUTION=1920x1080@60` (or your
+  screen's mode), re-run the installer and reboot.
+- Still stuck? Try the X11 fallback: `sudo /opt/iar-kiosk/install.sh --skip-clone --x11`.
+- Press Ctrl+Alt+F2 for a text console on the Pi.
 
-## Security notes
+**Login loop or stuck on the login page**
+- The extension submits the login at most twice per browser session, so a
+  wrong password can't lock the account. After two failures it stops.
+- Fix `IAR_USER` / `IAR_PASS` in `/etc/iar-kiosk/kiosk.conf`, then
+  `sudo systemctl restart iar-kiosk`.
+- If IAmResponding changed its login page, the form may no longer be
+  recognised. The extension logs to Chromium's console with the prefix
+  `[iar-kiosk]`.
 
-- The kiosk runs as a dedicated, unprivileged `kiosk` user — never the
-  default `pi` account.
-- If you're managing more than one of these (multiple stations, multiple
-  screens), consider putting each device on a private mesh network (e.g.
-  Tailscale/WireGuard) rather than exposing SSH publicly — the self-update
-  timer only needs outbound access to pull from GitHub, and you still get
-  remote shell access for maintenance without opening any inbound ports.
+**Slow, laggy or throttled**
+- Run `vcgencmd get_throttled`. Anything other than `throttled=0x0` means
+  under-voltage or overheating. The health check logs this every 5 minutes.
+- Under-voltage (bit 0 or 16): use a proper **5 V 2.5 A** supply and a short,
+  thick cable.
+- Overheating (bit 2 or 18): fit a **heatsink**, and add a fan if it's in an
+  enclosure.
+
+## Pi 3B+ tips
+
+The installer already applies these settings:
+- zram swap (zstd, about half of RAM) instead of a swap file on the SD card.
+- Logs in RAM only (`Storage=volatile`, 20 MB cap).
+- The Chromium profile and its 50 MB cache live on tmpfs.
+- Chromium runs with one renderer process, and page animations are turned off.
+- Wi-Fi power saving is off, and Bluetooth, triggerhappy, avahi and
+  ModemManager are disabled.
+- The hardware watchdog resets the Pi if it hangs for 15 seconds.
+
+Things you can do yourself:
+- Use a 2.5 A power supply and a heatsink. Both matter on a 3B+.
+- Use wired Ethernet if you can. It's more reliable than Wi-Fi on a 3B+.
+- Use a dashboard layout with little scrolling. Smooth scrolling is the
+  heaviest thing the Pi does.
+- For audible alerts, set
+  `CHROMIUM_FLAGS="--autoplay-policy=no-user-gesture-required"` in
+  `kiosk.conf` and restart (off by default).
+- SSH is the only service listening on the network. Use key-only SSH: the
+  installer warns if password logins are enabled but doesn't change it.
+
+## Development
+
+```sh
+bash tests/lint.sh                    # bash -n, shellcheck, systemd-analyze, JS checks
+cd tests && npm install && npm test   # jsdom tests for the extension
+sudo ./install.sh --skip-clone        # install from a local checkout
+```
