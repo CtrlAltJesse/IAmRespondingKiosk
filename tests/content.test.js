@@ -176,3 +176,35 @@ test('does nothing without credentials', async () => {
   assert.equal(submits.n, 0);
   assert.ok(logs.some((l) => l.level === 'warn'));
 });
+
+// Structure of the real IAmResponding member login (auth.iamresponding.com/login/member).
+const IAR_MEMBER_FORM = `
+  <form class="iar-form__form" action="/login/member" method="post" novalidate>
+    <input type="hidden" id="Input_ReturnUrl" name="Input.ReturnUrl" value="/connect/authorize">
+    <input type="text" autocomplete="agency" required id="Input_Agency" name="Input.Agency" value="">
+    <input type="text" autocomplete="username" required id="Input_Username" name="Input.Username" value="">
+    <input type="password" autocomplete="current-password" required id="Input_Password" name="Input.Password">
+    <button class="btn" name="Input.button" value="login" type="submit">Log in</button>
+  </form>`;
+
+test('fills agency, username and password on the IAR member login form', async () => {
+  const { document } = load('<main id="app"></main>', { config: { agency: 'AGENCY1', username: 'kiosk-user', password: 'p&ss"word' } });
+  const submits = watchSubmits(document);
+  document.getElementById('app').innerHTML = IAR_MEMBER_FORM;
+  await settle();
+  assert.equal(document.getElementById('Input_Agency').value, 'AGENCY1');
+  assert.equal(document.getElementById('Input_Username').value, 'kiosk-user');
+  assert.equal(document.getElementById('Input_Password').value, 'p&ss"word');
+  assert.equal(submits.n, 1);
+});
+
+test('does not submit the IAR form when IAR_AGENCY is missing, and says so', async () => {
+  const { document, window, logs } = load('<main id="app"></main>');
+  const submits = watchSubmits(document);
+  document.getElementById('app').innerHTML = IAR_MEMBER_FORM;
+  await settle();
+  assert.equal(submits.n, 0);
+  assert.equal(document.getElementById('Input_Username').value, '');
+  assert.equal(window.sessionStorage.getItem('iarKioskLogin'), null, 'no failed attempt recorded');
+  assert.ok(logs.some((l) => l.level === 'warn' && /IAR_AGENCY/.test(l.text)));
+});

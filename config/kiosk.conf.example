@@ -6,7 +6,9 @@
 # Dashboard to display.
 KIOSK_URL=https://dashboard.iamresponding.com
 
-# IAmResponding account used by the auto-login extension.
+# IAmResponding account used by the auto-login extension. All three are case
+# sensitive and are the same as on the IAmResponding login page.
+IAR_AGENCY=
 IAR_USER=
 IAR_PASS=
 

@@ -13,7 +13,7 @@ You set it up once by copying and pasting a single command. After that, the Pi s
 - **An HDMI cable** and a TV or monitor.
 - **An internet connection.** A network cable is more reliable than Wi-Fi, but Wi-Fi works.
 - **Another computer** (Windows or Mac) with an SD card slot or a USB SD card reader.
-- **Your IAmResponding username and password** for the dashboard.
+- **Your IAmResponding login** for the dashboard: the **Agency Login Name**, **Username** and **Password**, exactly as you type them on the IAmResponding login page.
 
 ## Section 1 - Put Raspberry Pi OS on the SD card
 1. On your other computer, download and install **Raspberry Pi Imager** from https://www.raspberrypi.com/software/
@@ -52,7 +52,7 @@ Copy and paste this whole line, then press Enter:
     sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)"
 
 - If it asks for a password, it wants **your Pi password** from Section 1.
-- When it asks for a **Username** and **Password**, enter your **IAmResponding** login. Again, the password won't show while you type.
+- When it asks for an **Agency login name**, **Username** and **Password**, enter your **IAmResponding** login. Capital letters matter, so type them exactly as on the IAmResponding login page. Again, the password won't show while you type.
 
 The installer downloads everything it needs and sets the Pi up. This takes **10–20 minutes** on a Pi 3B+. You may see a warning that SSH allows password logins. That's expected with the settings above, and you can ignore it. When it finishes, it shows a summary and asks:
 
@@ -74,12 +74,12 @@ You can unplug the keyboard. You won't need it again.
 ## Section 5 - Making changes later
 For all of these, first connect to the Pi as in Section 2 (`ssh yourname@iar-kiosk.local`).
 
-### Changed your IAmResponding username or password?
+### Changed your IAmResponding login?
 Copy and paste this whole line, then press Enter:
 
-    sudo sed -i '/^IAR_USER=/d;/^IAR_PASS=/d' /etc/iar-kiosk/kiosk.conf && sudo /opt/iar-kiosk/install.sh --skip-clone
+    sudo sed -i '/^IAR_AGENCY=/d;/^IAR_USER=/d;/^IAR_PASS=/d' /etc/iar-kiosk/kiosk.conf && sudo /opt/iar-kiosk/install.sh --skip-clone
 
-It asks for your IAmResponding **Username** and **Password** again, saves them, and restarts the dashboard. Any symbols in your password are fine.
+It asks for your IAmResponding **Agency login name**, **Username** and **Password** again, saves them, and restarts the dashboard. Any symbols in your password are fine.
 
 ### Want to show a different dashboard address?
 Open the settings file:
@@ -105,7 +105,7 @@ This removes the kiosk and your stored IAmResponding login from the Pi.
 Wait two minutes after turning it on. The Pi only checks for a screen when it starts, so make sure the TV is on and the HDMI cable is plugged in, then restart the Pi: connect (Section 2) and type `sudo reboot`, or unplug the power and plug it back in. Still black? Try a different HDMI port or cable. Some TVs need a fixed screen size; see `RESOLUTION` in the [technical reference](docs/reference.md).
 
 **It's stuck on the login page.**
-The Pi only tries to sign in twice, so a wrong password can't lock your account. Check your username and password in the settings file (Section 5), then restart it with `sudo systemctl restart iar-kiosk`.
+The Pi only tries to sign in twice, so a wrong password can't lock your account. Check your agency, username and password (capital letters matter) in the settings file (Section 5), then restart it with `sudo systemctl restart iar-kiosk`.
 
 **The dashboard is slow or freezes.**
 Connect (Section 2) and type `vcgencmd get_throttled`. If it shows anything other than `throttled=0x0`, the Pi is short on power or too hot: use a proper 5 V 2.5 A power supply and add a heatsink.

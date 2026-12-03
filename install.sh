@@ -146,8 +146,8 @@ Usage: sudo install.sh [options]
   --uninstall      Remove the kiosk (packages are left installed)
   -h, --help       Show this help
 
-Unattended installs: set IAR_USER, IAR_PASS and optionally KIOSK_URL in the
-environment, e.g.  sudo IAR_USER=me IAR_PASS=secret ./install.sh
+Unattended installs: set IAR_AGENCY, IAR_USER, IAR_PASS and optionally KIOSK_URL
+in the environment, e.g.  sudo IAR_AGENCY=MYAGENCY IAR_USER=me IAR_PASS=secret ./install.sh
 USAGE
 }
 
@@ -310,9 +310,9 @@ tty_available() { [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null; }
 
 load_config() {
   # Environment values win over the saved file, so remember them first.
-  local env_url=${KIOSK_URL:-} env_user=${IAR_USER:-} env_pass=${IAR_PASS:-}
+  local env_url=${KIOSK_URL:-} env_agency=${IAR_AGENCY:-} env_user=${IAR_USER:-} env_pass=${IAR_PASS:-}
 
-  KIOSK_URL="" IAR_USER="" IAR_PASS="" RESOLUTION="" DEVICE_SCALE="" CHROMIUM_FLAGS="" KIOSK_BRANCH="" KIOSK_DISPLAY=""
+  KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" RESOLUTION="" DEVICE_SCALE="" CHROMIUM_FLAGS="" KIOSK_BRANCH="" KIOSK_DISPLAY=""
   # Settings from the earlier greetd-based version of this installer.
   if [[ -r /etc/default/iar-kiosk ]]; then
     KIOSK_URL="$(conf_get /etc/default/iar-kiosk KIOSK_URL)"
@@ -323,6 +323,7 @@ load_config() {
   fi
 
   [[ -n "$env_url" ]]  && KIOSK_URL=$env_url
+  [[ -n "$env_agency" ]] && IAR_AGENCY=$env_agency
   [[ -n "$env_user" ]] && IAR_USER=$env_user
   [[ -n "$env_pass" ]] && IAR_PASS=$env_pass
   [[ -n "$OPT_URL" ]]  && KIOSK_URL=$OPT_URL
@@ -331,18 +332,24 @@ load_config() {
   KIOSK_URL=${KIOSK_URL:-$DEFAULT_URL}
   KIOSK_DISPLAY=${KIOSK_DISPLAY:-wayland}
 
-  if [[ -z "$IAR_USER" || -z "$IAR_PASS" ]]; then
+  if [[ -z "$IAR_AGENCY" || -z "$IAR_USER" || -z "$IAR_PASS" ]]; then
     if ((DRY_RUN)); then
-      note "[dry-run] would prompt for the IAmResponding username and password"
-      IAR_USER=${IAR_USER:-dry-run-user} IAR_PASS=${IAR_PASS:-dry-run-pass}
+      note "[dry-run] would prompt for the IAmResponding agency, username and password"
+      IAR_AGENCY=${IAR_AGENCY:-dry-run-agency} IAR_USER=${IAR_USER:-dry-run-user} IAR_PASS=${IAR_PASS:-dry-run-pass}
     elif tty_available; then
       echo
-      echo "IAmResponding account for the dashboard (stored in $CONF, mode 0600)"
+      echo "IAmResponding login for the dashboard, exactly as on the IAmResponding"
+      echo "login page (case sensitive; stored in $CONF, mode 0600)"
+      [[ -n "$IAR_AGENCY" ]] || read_tty IAR_AGENCY "  Agency login name: "
       [[ -n "$IAR_USER" ]] || read_tty IAR_USER "  Username: "
       [[ -n "$IAR_PASS" ]] || read_tty IAR_PASS "  Password: " secret
       echo
+    elif [[ -n "$IAR_USER" && -n "$IAR_PASS" ]]; then
+      # e.g. the nightly self-update of an install made before IAR_AGENCY existed:
+      # don't fail (that would roll the update back every night), just say so.
+      warn "IAR_AGENCY is not set in $CONF, so the kiosk cannot sign in. Add it, then: sudo systemctl restart iar-kiosk"
     else
-      die "no terminal to prompt on: set IAR_USER and IAR_PASS in the environment"
+      die "no terminal to prompt on: set IAR_AGENCY, IAR_USER and IAR_PASS in the environment"
     fi
   fi
   [[ -n "$IAR_USER" && -n "$IAR_PASS" ]] || die "IAR username and password are required"
@@ -365,7 +372,7 @@ write_config() {
     echo "# IAmResponding kiosk settings. See $INSTALL_DIR/config/kiosk.conf.example"
     echo "# After editing: sudo systemctl restart iar-kiosk"
     local k
-    for k in KIOSK_URL IAR_USER IAR_PASS RESOLUTION DEVICE_SCALE CHROMIUM_FLAGS KIOSK_BRANCH KIOSK_DISPLAY; do
+    for k in KIOSK_URL IAR_AGENCY IAR_USER IAR_PASS RESOLUTION DEVICE_SCALE CHROMIUM_FLAGS KIOSK_BRANCH KIOSK_DISPLAY; do
       printf '%s=%q\n' "$k" "${!k}"
     done
   } | put_file "$CONF" 0600 root:root --secret
@@ -604,6 +611,7 @@ summary() {
   echo
   say "IAmResponding kiosk installed$( ((DRY_RUN)) && echo ' (dry run, nothing changed)')"
   note "Dashboard URL : $KIOSK_URL"
+  note "IAR agency    : ${IAR_AGENCY:-(not set)}"
   note "IAR username  : $IAR_USER"
   note "Display       : $KIOSK_DISPLAY"
   note "Code          : $INSTALL_DIR @ $(git -C "$INSTALL_DIR" describe --tags --always 2>/dev/null || echo 'local copy')"

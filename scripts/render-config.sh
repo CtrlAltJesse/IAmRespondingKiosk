@@ -16,7 +16,7 @@ die() { echo "render-config: $*" >&2; exit 1; }
 
 [[ -r "$CONF" ]] || die "cannot read $CONF (run install.sh first)"
 
-KIOSK_URL="" IAR_USER="" IAR_PASS="" DEVICE_SCALE="" CHROMIUM_FLAGS=""
+KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" DEVICE_SCALE="" CHROMIUM_FLAGS=""
 # shellcheck source=/dev/null
 source "$CONF"
 
@@ -72,6 +72,7 @@ EOF
 tpl="$(<"$EXT_DIR/config.js.tpl")"
 # Quoted replacements: with bash 5.2's patsub_replacement an unquoted "&" in
 # a password would otherwise be replaced by the matched pattern.
+tpl=${tpl//__IAR_AGENCY__/"$(json_string "$IAR_AGENCY")"}
 tpl=${tpl//__IAR_USER__/"$(json_string "$IAR_USER")"}
 tpl=${tpl//__IAR_PASS__/"$(json_string "$IAR_PASS")"}
 

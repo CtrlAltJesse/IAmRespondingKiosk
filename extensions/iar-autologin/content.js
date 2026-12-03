@@ -3,9 +3,9 @@
 //
 //  1. Accepts the cookie banner once (#rcc-confirm-button, else a guarded
 //     text fallback inside a cookie/consent container).
-//  2. Fills the login form and submits it once per page. After two failed
-//     logins it stops until Chromium restarts, so a wrong password can never
-//     lock the account out.
+//  2. Fills the login form (agency, username, password) and submits it once
+//     per page. After two failed logins it stops until Chromium restarts, so
+//     a wrong password can never lock the account out.
 //
 // Everything is driven by one MutationObserver; there are no timers.
 (() => {
@@ -95,12 +95,15 @@
     }
     const scope = pass.form || document;
     const texts = Array.from(scope.querySelectorAll('input:not([type]), input[type="text"], input[type="email"]')).filter(usable);
+    // IAmResponding's member login also asks for the agency login name.
+    const agency = texts.find((i) => /agency/i.test(`${i.getAttribute('autocomplete') || ''} ${i.name} ${i.id}`)) || null;
+    const others = texts.filter((i) => i !== agency);
     const user =
-      texts.find((i) => i.getAttribute('autocomplete') === 'username') ||
-      texts.find((i) => /user|email|login/i.test(`${i.name} ${i.id}`)) ||
+      others.find((i) => i.getAttribute('autocomplete') === 'username') ||
+      others.find((i) => /user|email|login/i.test(`${i.name} ${i.id}`)) ||
       // Otherwise: the last text field before the password field.
-      texts.filter((i) => i.compareDocumentPosition(pass) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-    return user ? { user, pass, form: pass.form } : null;
+      others.filter((i) => i.compareDocumentPosition(pass) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+    return user ? { agency, user, pass, form: pass.form } : null;
   }
 
   function setValue(input, value) {
@@ -132,8 +135,13 @@
     }
     loginHandled = true;
 
-    if (!cfg.username || !cfg.password) {
-      console.warn(LOG, 'login form found but no credentials are configured in /etc/iar-kiosk/kiosk.conf');
+    const missing = [
+      fields.agency && !cfg.agency && 'IAR_AGENCY',
+      !cfg.username && 'IAR_USER',
+      !cfg.password && 'IAR_PASS'
+    ].filter(Boolean);
+    if (missing.length) {
+      console.warn(LOG, `login form found but ${missing.join(', ')} not set in /etc/iar-kiosk/kiosk.conf`);
       return;
     }
 
@@ -150,12 +158,15 @@
       console.error(
         LOG,
         `login failed ${failures} times; not retrying until the kiosk restarts. ` +
-          'Check IAR_USER / IAR_PASS in /etc/iar-kiosk/kiosk.conf, then: sudo systemctl restart iar-kiosk'
+          'Check IAR_AGENCY / IAR_USER / IAR_PASS in /etc/iar-kiosk/kiosk.conf, then: sudo systemctl restart iar-kiosk'
       );
       return;
     }
 
     saveState({ submittedAt: now, failures });
+    if (fields.agency) {
+      setValue(fields.agency, cfg.agency);
+    }
     setValue(fields.user, cfg.username);
     setValue(fields.pass, cfg.password);
     console.info(LOG, failures ? 'retrying login once' : 'submitting login');

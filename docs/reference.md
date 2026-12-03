@@ -24,14 +24,14 @@ The old manual guide (nodm, matchbox, Tampermonkey) is kept in
    sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)"
    ```
 
-3. Enter your IAmResponding username and password when asked, then say yes to
-   the reboot.
+3. Enter your IAmResponding agency login name, username and password when
+   asked, then say yes to the reboot.
 
 For unattended installs, pass the settings as environment variables:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh -o install.sh
-sudo IAR_USER=station1 IAR_PASS='secret' KIOSK_URL=https://dashboard.iamresponding.com bash install.sh
+sudo IAR_AGENCY=MYAGENCY IAR_USER=station1 IAR_PASS='secret' KIOSK_URL=https://dashboard.iamresponding.com bash install.sh
 ```
 
 Re-running the installer is safe: a second run changes nothing.
@@ -55,7 +55,7 @@ Settings live in `/etc/iar-kiosk/kiosk.conf` (root only, mode 0600). See
 | Setting | Meaning |
 |---|---|
 | `KIOSK_URL` | Page to show |
-| `IAR_USER`, `IAR_PASS` | Account the extension signs in with |
+| `IAR_AGENCY`, `IAR_USER`, `IAR_PASS` | Agency login name, username and password the extension signs in with (case sensitive) |
 | `RESOLUTION` | Optional, e.g. `1920x1080@60`. Added as `video=HDMI-A-1:…` to `cmdline.txt` |
 | `DEVICE_SCALE` | Optional Chromium zoom, e.g. `0.8` to fit more on screen |
 | `CHROMIUM_FLAGS` | Optional extra Chromium flags (see audible alerts below) |
@@ -120,7 +120,7 @@ Packages are left installed.
 **Login loop or stuck on the login page**
 - The extension submits the login at most twice per browser session, so a
   wrong password can't lock the account. After two failures it stops.
-- Fix `IAR_USER` / `IAR_PASS` in `/etc/iar-kiosk/kiosk.conf`, then
+- Fix `IAR_AGENCY` / `IAR_USER` / `IAR_PASS` in `/etc/iar-kiosk/kiosk.conf`, then
   `sudo systemctl restart iar-kiosk`.
 - If IAmResponding changed its login page, the form may no longer be
   recognised. The extension logs to Chromium's console with the prefix
