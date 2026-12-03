@@ -23,7 +23,13 @@ mkdir -p "$STATE_DIR"
 if pgrep -u kiosk chromium >/dev/null 2>&1; then
   info "chromium: running"
 elif systemctl is-active --quiet iar-kiosk.service; then
-  warn "chromium: NOT running although iar-kiosk.service is active"
+  started_us="$(systemctl show -P ActiveEnterTimestampMonotonic iar-kiosk.service)"
+  uptime_us="$(awk '{printf "%d", $1 * 1000000}' /proc/uptime)"
+  if ((uptime_us - started_us < 60000000)); then
+    info "chromium: starting (iar-kiosk.service started less than a minute ago)"
+  else
+    warn "chromium: NOT running although iar-kiosk.service is active"
+  fi
 else
   warn "chromium: NOT running (iar-kiosk.service is $(systemctl is-active iar-kiosk.service || true))"
 fi
