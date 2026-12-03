@@ -1,0 +1,11 @@
+{
+  "name": "iar-kiosk-tests",
+  "private": true,
+  "description": "Tests for the IAR kiosk extension. Not shipped to the Pi.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0"
+  }
+}
