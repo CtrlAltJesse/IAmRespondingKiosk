@@ -203,7 +203,9 @@ resolve_ref() {
     return
   fi
   local tag
-  tag="$(git -C "$INSTALL_DIR" for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' refs/tags)"
+  # Release tags only (v1.2.3 / 1.2.3): git's version sort would rank
+  # suffixed tags such as v1.2.3-rc1 above v1.2.3.
+  tag="$(git -C "$INSTALL_DIR" tag -l --sort=-v:refname | awk '/^v?[0-9]+(\.[0-9]+)*$/ && !found {print; found=1}')"
   echo "${tag:-origin/master}"
 }
 
