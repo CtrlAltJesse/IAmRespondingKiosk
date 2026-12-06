@@ -557,12 +557,6 @@ enable_units() {
   if ((CHANGED)) || ((DRY_RUN)); then
     run systemctl daemon-reload
   fi
-  if ((WATCHDOG_REEXEC)); then
-    run systemctl daemon-reexec # picks up RuntimeWatchdogSec
-  fi
-  if ((JOURNALD_RESTART)); then
-    run systemctl restart systemd-journald
-  fi
   local target
   target="$(systemctl get-default 2>/dev/null || true)"
   if [[ "$target" != multi-user.target ]]; then
@@ -576,6 +570,22 @@ enable_units() {
     enable_unit "$t"
     systemctl is-active --quiet "$t" 2>/dev/null || run systemctl start "$t"
   done
+
+  # Last, once everything above is enabled: re-executing systemd switches on
+  # the 15 s hardware watchdog, and a Pi Zero busy installing can stall long
+  # enough to be reset by it. When the kiosk isn't running yet (first install)
+  # the reboot at the end applies the watchdog anyway, so skip the re-exec.
+  if ((WATCHDOG_REEXEC)); then
+    if systemctl is-active --quiet iar-kiosk.service; then
+      run systemctl daemon-reexec # picks up RuntimeWatchdogSec
+    else
+      NEED_REBOOT=1
+      note "the hardware watchdog turns on at the next reboot"
+    fi
+  fi
+  if ((JOURNALD_RESTART)); then
+    run systemctl restart systemd-journald
+  fi
 }
 
 security_checks() {
