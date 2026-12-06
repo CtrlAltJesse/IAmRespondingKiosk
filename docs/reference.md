@@ -160,6 +160,10 @@ The installer already applies these settings:
 - Cog's cache and data live on tmpfs.
 - The page's memory use is capped with `--web-mem-limit=220` (MB; WebKit
   frees caches as it approaches the cap), and page animations are turned off.
+- The mouse pointer is hidden all the time. Cog ignores the page's CSS
+  cursor, so unlike the main version it can't reappear while the mouse moves.
+  The service points `XCURSOR_PATH` at `cursors/`, a cursor theme whose arrow
+  is one transparent pixel. Clicks and touches still work.
 - Wi-Fi power saving is off, and Bluetooth, triggerhappy, avahi and
   ModemManager are disabled.
 - The hardware watchdog resets the Pi if it hangs for 15 seconds.

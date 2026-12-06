@@ -27,6 +27,11 @@ if grep -vE "Command (/opt/iar-kiosk/|/usr/bin/cage|/usr/sbin/iw).* is not execu
   fail "systemd-analyze verify"
 fi
 
+echo "== cursor theme"
+# The service hides the pointer with this theme (see XCURSOR_PATH in
+# iar-kiosk.service): a 1x1 transparent Xcursor file.
+head -c 4 cursors/default/cursors/left_ptr 2>/dev/null | grep -q '^Xcur$' || fail "cursors/default/cursors/left_ptr"
+
 echo "== extension"
 node -e 'JSON.parse(require("fs").readFileSync("extensions/iar-autologin/manifest.json","utf8"))' || fail manifest.json
 node --check extensions/iar-autologin/content.js || fail content.js

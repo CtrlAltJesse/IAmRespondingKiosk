@@ -34,6 +34,11 @@ RuntimeDirectory=iar-kiosk
 RuntimeDirectoryMode=0700
 Environment=XDG_CACHE_HOME=/run/iar-kiosk/cache XDG_DATA_HOME=/run/iar-kiosk/data
 
+# Hide the mouse pointer. Cog ignores the page's CSS "cursor: none" and always
+# shows the cursor theme's arrow, so cage and Cog get a "default" theme whose
+# arrow is one transparent pixel. Clicks and touches still work.
+Environment=XCURSOR_PATH=/opt/iar-kiosk/cursors
+
 # Runs as root ("+"): renders kiosk.env and the helper's config.js.
 ExecStartPre=+/opt/iar-kiosk/scripts/render-config.sh
 
