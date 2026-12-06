@@ -27,7 +27,7 @@ DEFAULT_URL=https://dashboard.iamresponding.com
 LITE_BRANCH=rpi0
 LITE_TAG_RE='^lite-v[0-9]+(\.[0-9]+)*$'
 
-PACKAGES=(cage seatd cog wpewebkit-driver jq fonts-noto-core git unattended-upgrades zram-tools)
+PACKAGES=(cage seatd cog wpewebkit-driver jq curl fonts-noto-core git unattended-upgrades zram-tools)
 UNITS=(
   iar-kiosk.service
   iar-kiosk-healthcheck.service iar-kiosk-healthcheck.timer
