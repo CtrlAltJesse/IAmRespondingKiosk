@@ -208,3 +208,32 @@ test('does not submit the IAR form when IAR_AGENCY is missing, and says so', asy
   assert.equal(window.sessionStorage.getItem('iarKioskLogin'), null, 'no failed attempt recorded');
   assert.ok(logs.some((l) => l.level === 'warn' && /IAR_AGENCY/.test(l.text)));
 });
+
+// ---------------------------------------------------------------- pointer
+
+test('hides the mouse pointer until it moves, and again 3 s after it stops', () => {
+  const timers = [];
+  const { window, document } = load('<main id="app"></main>', {
+    before(w) {
+      w.setTimeout = (fn, ms) => timers.push({ fn, ms }) && timers.length;
+      w.clearTimeout = (id) => id && (timers[id - 1].fn = null);
+    },
+  });
+  const idle = () => document.documentElement.classList.contains('iar-kiosk-pointer-idle');
+  assert.ok(idle(), 'hidden at start');
+
+  window.dispatchEvent(new window.MouseEvent('mousemove'));
+  assert.ok(!idle(), 'shown while moving');
+  window.dispatchEvent(new window.MouseEvent('mousemove'));
+  assert.equal(timers.filter((t) => t.fn).length, 1, 'each move restarts the timeout');
+
+  const pending = timers.find((t) => t.fn);
+  assert.equal(pending.ms, 3000);
+  pending.fn();
+  assert.ok(idle(), 'hidden again after the timeout');
+});
+
+test('kiosk.css hides the cursor only while idle', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'iar-autologin', 'kiosk.css'), 'utf8');
+  assert.match(css, /html\.iar-kiosk-pointer-idle,html\.iar-kiosk-pointer-idle \*\{cursor:none!important\}/);
+});

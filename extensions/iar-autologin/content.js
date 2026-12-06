@@ -6,8 +6,10 @@
 //  2. Fills the login form (agency, username, password) and submits it once
 //     per page. After two failed logins it stops until Chromium restarts, so
 //     a wrong password can never lock the account out.
+//  3. Hides the mouse pointer after a few seconds without movement.
 //
-// Everything is driven by one MutationObserver; there are no timers.
+// The banner and login are driven by one MutationObserver; the only timer is
+// the pointer's idle timeout.
 (() => {
   'use strict';
 
@@ -171,6 +173,28 @@
     setValue(fields.pass, cfg.password);
     console.info(LOG, failures ? 'retrying login once' : 'submitting login');
     submit(fields.form);
+  }
+
+  // ---------------------------------------------------------------- pointer
+  // kiosk.css sets cursor:none while <html> has this class. The pointer is
+  // hidden from the start and shows again only while the mouse is moving.
+  const IDLE_CLASS = 'iar-kiosk-pointer-idle';
+  const POINTER_IDLE_MS = 3000;
+  let idleTimer = 0;
+
+  function pointerIdle() {
+    document.documentElement.classList.add(IDLE_CLASS);
+  }
+
+  function pointerMoved() {
+    document.documentElement.classList.remove(IDLE_CLASS);
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(pointerIdle, POINTER_IDLE_MS);
+  }
+
+  pointerIdle();
+  for (const type of ['mousemove', 'mousedown', 'wheel', 'touchstart']) {
+    window.addEventListener(type, pointerMoved, { capture: true, passive: true });
   }
 
   // ------------------------------------------------------------------- main

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "IAR Kiosk Auto-Login",
   "version": "2.0.0",
-  "description": "Accepts the IAmResponding cookie banner, signs in once with the kiosk's configured account, and disables page animations.",
+  "description": "Accepts the IAmResponding cookie banner, signs in once with the kiosk's configured account, disables page animations and hides the idle mouse pointer.",
   "content_scripts": [
     {
       "matches": ["https://*.iamresponding.com/*"],
