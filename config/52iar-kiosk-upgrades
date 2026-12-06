@@ -1,15 +1,24 @@
 // Installed by IAmRespondingKiosk as /etc/apt/apt.conf.d/52iar-kiosk-upgrades.
-// Adds the Raspberry Pi archive to unattended-upgrades (Debian's own
-// 50unattended-upgrades already covers Debian and Debian-Security; lists in
-// later files are appended, so the Debian lines below are just belt and braces).
+// Adds Raspbian and the Raspberry Pi archive to unattended-upgrades.
+//
+// Lite version: 32-bit Raspberry Pi OS (Pi Zero) gets almost every package,
+// including WPE WebKit, from Raspbian (o=Raspbian,l=Raspbian). Neither Debian's
+// nor Raspbian's own 50unattended-upgrades allows that origin, so without the
+// Raspbian line below the kiosk would never install browser security updates.
+// Raspbian has no separate -security suite: fixes land in trixie itself.
+//
+// Debian's 50unattended-upgrades already covers Debian and Debian-Security;
+// lists in later files are appended, so the Debian lines are belt and braces
+// (and harmless on Raspbian, which has no Debian sources).
 //
 // Confirm the origin/label values on your image with:
 //   apt-cache policy | grep -E 'o=|release'
-// The Raspberry Pi archive should show o=Raspberry Pi Foundation,l=Raspberry Pi Foundation.
+// and what would be upgraded with:  sudo unattended-upgrade --dry-run -d
 Unattended-Upgrade::Origins-Pattern {
         "origin=Debian,codename=${distro_codename},label=Debian";
         "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
         "origin=Debian,codename=${distro_codename}-updates";
+        "origin=Raspbian,codename=${distro_codename},label=Raspbian";
         "origin=Raspberry Pi Foundation,codename=${distro_codename},label=Raspberry Pi Foundation";
 };
 
