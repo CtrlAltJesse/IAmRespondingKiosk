@@ -104,8 +104,13 @@ put_file() {
     rm -f "$tmp"
     return 0
   fi
-  install -D -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$dest"
+  # Write next to the file, flush it to the SD card, then rename over the old
+  # one: if the Pi loses power, the file is either old or new, never empty.
+  install -D -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$dest.iar-new"
   rm -f "$tmp"
+  sync "$dest.iar-new"
+  mv -f "$dest.iar-new" "$dest"
+  sync "$(dirname "$dest")"
   note "wrote $dest"
 }
 
@@ -511,6 +516,17 @@ EOF
       if ((!DRY_RUN)); then printf '\n[all]\ndtoverlay=vc4-kms-v3d\n' >>"$boot/config.txt"; fi
     fi
 
+    # A video= this installer added earlier, for a RESOLUTION that has since
+    # been changed or removed: take it out (only ours, never the user's own).
+    local old_video=""
+    [[ -s "$STATE_DIR/cmdline-video" ]] && old_video="$(<"$STATE_DIR/cmdline-video")"
+    if [[ -n "$old_video" && "$old_video" != "video=HDMI-A-1:$RESOLUTION" ]]; then
+      CHANGED=1 NEED_REBOOT=1
+      note "removing $old_video from $boot/cmdline.txt (needs a reboot)"
+      run sed -i "s# $old_video##" "$boot/cmdline.txt"
+      run rm -f "$STATE_DIR/cmdline-video"
+    fi
+
     if [[ -n "$RESOLUTION" ]]; then
       if grep -qE '(^|[[:space:]])video=' "$boot/cmdline.txt"; then
         grep -qE "(^|[[:space:]])video=HDMI-A-1:$RESOLUTION([[:space:]]|$)" "$boot/cmdline.txt" \
@@ -664,6 +680,9 @@ summary() {
 
 offer_reboot() {
   ((DRY_RUN)) && return 0
+  # Everything written above (including /boot, which is FAT) reaches the SD
+  # card now, not only when the kernel gets round to it.
+  sync
   if ((CHANGED == 0)); then
     note "Nothing changed."
     return 0

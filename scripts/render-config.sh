@@ -21,6 +21,7 @@ KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" DEVICE_SCALE="" COG_FLAGS=""
 # shellcheck source=/dev/null
 source "$CONF"
 
+[[ -s "$CONF" ]] || die "$CONF is empty (lost in a power cut?). Re-enter the settings: sudo /opt/iar-kiosk/install.sh --skip-clone"
 [[ "$KIOSK_URL" =~ ^https?://[^[:space:]\"\\\`\$]+$ ]] || die "KIOSK_URL is missing or invalid in $CONF"
 
 extra_flags=""
@@ -57,7 +58,11 @@ write_if_changed() {
      && [[ "$(stat -c '%U:%G %a' "$dest")" == "$(stat -c '%U:%G %a' "$tmp")" ]]; then
     rm -f "$tmp"
   else
+    # Flushed before the rename: after a power cut the file is old or new,
+    # never empty.
+    sync "$tmp"
     mv -f "$tmp" "$dest"
+    sync "$(dirname "$dest")"
   fi
 }
 
