@@ -37,7 +37,19 @@ UNITS=(
   iar-kiosk-wifi-powersave.service
 )
 TIMERS=(iar-kiosk-healthcheck.timer iar-kiosk-restart.timer iar-kiosk-reboot.timer iar-kiosk-update.timer)
-UNUSED_SERVICES=(bluetooth hciuart triggerhappy avahi-daemon ModemManager)
+# Units a wall display doesn't need. man-db.timer rebuilds the manual-page
+# index, which takes minutes of CPU on a Pi Zero.
+UNUSED_UNITS=(
+  bluetooth.service hciuart.service triggerhappy.service triggerhappy.socket
+  avahi-daemon.service avahi-daemon.socket ModemManager.service man-db.timer
+)
+# apt's own timers run at 6:00 and 6:00/18:00 plus up to 12 h of random delay,
+# so on a Pi Zero package downloads and upgrades slow the dashboard during the
+# day. Move them to the night, clear of the 2:00 reboot and 3:00 restart.
+APT_TIMER_DROPINS=(
+  "apt-daily.timer|*-*-* 23:00"
+  "apt-daily-upgrade.timer|*-*-* 00:00"
+)
 
 DRY_RUN=0
 UNINSTALL=0
@@ -513,16 +525,44 @@ EOF
     fi
   fi
 
-  # Services a wall display doesn't need.
-  local s unit
-  for s in "${UNUSED_SERVICES[@]}"; do
-    for unit in "$s.service" "$s.socket"; do
-      if unit_exists "$unit" && systemctl is-enabled --quiet "$unit" 2>/dev/null; then
-        CHANGED=1
-        run systemctl disable --now --quiet "$unit"
-        ((DRY_RUN)) || echo "$unit" >>"$STATE_DIR/disabled-units"
-      fi
-    done
+  trim_background
+}
+
+# Everything running that isn't the kiosk costs a Pi Zero speed or memory.
+trim_background() {
+  say "Turning off background work a wall display doesn't need"
+  local unit
+  for unit in "${UNUSED_UNITS[@]}"; do
+    # Only "enabled": static units (e.g. man-db.service) can't be disabled.
+    if [[ "$(systemctl is-enabled "$unit" 2>/dev/null)" == enabled ]]; then
+      CHANGED=1
+      run systemctl disable --now --quiet "$unit"
+      ((DRY_RUN)) || echo "$unit" >>"$STATE_DIR/disabled-units"
+    fi
+  done
+
+  # The man-db index is also rebuilt after every package install or upgrade.
+  if [[ -e /var/lib/man-db/auto-update ]]; then
+    CHANGED=1
+    run rm -f /var/lib/man-db/auto-update
+    ((DRY_RUN)) || touch "$STATE_DIR/man-db-auto-update-off"
+  fi
+
+  # Bluetooth media-player proxy, started in every login session (including
+  # the kiosk's). Bluetooth itself is off.
+  if [[ -e /usr/lib/systemd/user/mpris-proxy.service && ! -L /etc/systemd/user/mpris-proxy.service ]]; then
+    CHANGED=1
+    run systemctl --global mask --quiet mpris-proxy.service
+    ((DRY_RUN)) || touch "$STATE_DIR/mpris-proxy-masked"
+  fi
+
+  local entry timer when
+  for entry in "${APT_TIMER_DROPINS[@]}"; do
+    timer=${entry%%|*} when=${entry#*|}
+    unit_exists "$timer" || continue
+    printf '%s\n' "# Managed by IAmRespondingKiosk: run at night, not during the day." \
+      "[Timer]" "OnCalendar=" "OnCalendar=$when" "RandomizedDelaySec=30min" \
+      | put_file "/etc/systemd/system/$timer.d/iar-kiosk.conf" 0644 root:root
   done
 }
 
@@ -660,6 +700,14 @@ uninstall() {
   remove_file /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf
   remove_file /etc/systemd/journald.conf.d/iar-kiosk.conf
   remove_file /etc/apt/apt.conf.d/52iar-kiosk-upgrades
+  local entry
+  for entry in "${APT_TIMER_DROPINS[@]}"; do
+    remove_file "/etc/systemd/system/${entry%%|*}.d/iar-kiosk.conf"
+    [[ -d "/etc/systemd/system/${entry%%|*}.d" ]] && run rmdir --ignore-fail-on-non-empty "/etc/systemd/system/${entry%%|*}.d"
+  done
+  if [[ -e "$STATE_DIR/mpris-proxy-masked" ]]; then
+    run systemctl --global unmask --quiet mpris-proxy.service || true
+  fi
   run systemctl daemon-reload
 
   local boot
@@ -673,6 +721,9 @@ uninstall() {
   if [[ -s "$STATE_DIR/disabled-units" ]]; then
     local unit
     while read -r unit; do run systemctl enable --quiet "$unit" || true; done <"$STATE_DIR/disabled-units"
+  fi
+  if [[ -e "$STATE_DIR/man-db-auto-update-off" ]]; then
+    run touch /var/lib/man-db/auto-update
   fi
   if [[ -e "$STATE_DIR/dphys-swapfile-disabled" ]]; then
     run systemctl disable --now --quiet zramswap.service || true

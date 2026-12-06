@@ -17,9 +17,10 @@ the timers, the health check and the self-update.
 
 Cog has no extension system. Instead, `scripts/lite-session.sh` starts WebKit's
 WebDriver server (`WPEWebDriver`, listening on 127.0.0.1 and ::1 only), opens
-the dashboard in Cog through it, and every 2 seconds injects the same helper
+the dashboard in Cog through it, and injects the same helper
 the main version's extension uses (`extensions/iar-autologin/`: `kiosk.css`,
-`config.js` and `content.js`) into the page if it isn't there yet. The
+`config.js` and `content.js`) into the page if it isn't there yet. It checks
+every 2 seconds until the helper is in, then every 10 seconds. The
 credentials stay inside the injected function's closure rather than on the
 page's `window`.
 
@@ -155,7 +156,9 @@ Packages are left installed.
 ## Pi Zero tips
 
 The installer already applies these settings:
-- zram swap (lz4, about half of RAM) instead of a swap file on the SD card.
+- Compressed swap in RAM. On Trixie, Raspberry Pi OS already does this itself
+  (`rpi-swap`), and the installer leaves it alone. Otherwise it sets up zram
+  (lz4, about half of RAM) instead of a swap file on the SD card.
 - Logs in RAM only (`Storage=volatile`, 20 MB cap).
 - Cog's cache and data live on tmpfs.
 - The page's memory use is capped with `--web-mem-limit=220` (MB; WebKit
@@ -166,12 +169,23 @@ The installer already applies these settings:
   is one transparent pixel. Clicks and touches still work.
 - Wi-Fi power saving is off, and Bluetooth, triggerhappy, avahi and
   ModemManager are disabled.
+- Other background work is turned off or moved:
+  - The manual-page index (`man-db`) is no longer rebuilt daily or after
+    package upgrades.
+  - The Bluetooth media proxy (`mpris-proxy`) no longer starts in login
+    sessions.
+  - apt's package downloads and upgrades run between 23:00 and 00:30 instead
+    of during the day.
+
+  Uninstalling puts all of these back.
 - The hardware watchdog resets the Pi if it hangs for 15 seconds.
 
 Things you can do yourself:
 - Use a 2 A power supply.
 - Use a 720p screen mode (`RESOLUTION=1280x720@60`): less than half the
-  pixels of 1080p to draw.
+  pixels of 1080p to draw. This makes the biggest difference.
+- If you don't use Raspberry Pi Connect, turn it off with `rpi-connect off`.
+  It runs all the time in your own account and uses CPU and memory.
 - Use a dashboard layout with little scrolling.
 - SSH is the only service listening on the network (WebDriver listens on
   localhost only). Use key-only SSH: the installer warns if password logins

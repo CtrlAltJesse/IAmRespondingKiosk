@@ -63,16 +63,19 @@ wd POST "/session/$session/url" "$(jq -n --arg url "$URL" '{url: $url}')" >/dev/
   || log "first page load did not finish (will keep trying)"
 
 # Re-inject after every page load. Errors while a page is loading are normal;
-# only a gone session (Cog exited) ends the loop.
+# only a gone session (Cog exited) ends the loop. Check every 2 s until the
+# helper is in the page, then every 10 s: each check costs a Pi Zero CPU time,
+# and the dashboard rarely loads a new page.
 while kill -0 "$driver" 2>/dev/null; do
-  if ! out="$(wd POST "/session/$session/execute/sync" "$inject_body" 2>&1)"; then
-    if ! wd GET "/session/$session/url" >/dev/null 2>&1 \
+  pause=2
+  if out="$(wd POST "/session/$session/execute/sync" "$inject_body" 2>&1)"; then
+    [[ "$out" =~ \"value\":\ *false ]] && pause=10 # already in the page
+  elif ! wd GET "/session/$session/url" >/dev/null 2>&1 \
        && ! wd GET "/session/$session/window" >/dev/null 2>&1; then
-      log "Cog is gone: ${out:0:200}"
-      exit 1
-    fi
+    log "Cog is gone: ${out:0:200}"
+    exit 1
   fi
-  sleep 2
+  sleep "$pause"
 done
 log "WPEWebDriver exited"
 exit 1
