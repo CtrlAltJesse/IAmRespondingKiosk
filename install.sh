@@ -457,7 +457,6 @@ install_units() {
   remove_file /etc/systemd/system/iar-kiosk.service.d/x11.conf # not supported by the lite version
 
   say "Installing system configuration"
-  # The watchdog setting is written last, in enable_units.
   copy_file "$SRC_DIR/config/journald.conf"        /etc/systemd/journald.conf.d/iar-kiosk.conf 0644
   JOURNALD_RESTART=$LAST_WRITTEN
   changed_since_start /etc/systemd/journald.conf.d/iar-kiosk.conf systemd-journald.service && JOURNALD_RESTART=1
@@ -582,6 +581,27 @@ trim_background() {
   done
 }
 
+# Earlier lite versions turned on the Pi's hardware watchdog (15 s, the most
+# the Pi Zero's hardware allows). A Pi Zero can't keep that promise: during
+# a systemd reload, which every install and many package upgrades do, PID 1
+# waits on generators (cloud-init, netplan, rpi-swap) for longer than 15 s
+# and the watchdog resets the Pi, half way through writing files. Turn it
+# off now, over D-Bus (a reload is exactly what triggers the reset), and for
+# good by removing the setting. The kiosk itself is still restarted by
+# systemd (Restart=always) and the health check.
+no_watchdog() {
+  local f=/etc/systemd/system.conf.d/iar-kiosk-watchdog.conf
+  [[ -e "$f" ]] || return 0
+  say "Turning off the hardware watchdog (it resets a busy Pi Zero)"
+  if [[ "$(systemctl show -P RuntimeWatchdogUSec 2>/dev/null || true)" != 0 ]]; then
+    run busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+        org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t 0 \
+      || warn "could not turn the watchdog off now; it is off after the next reboot"
+  fi
+  remove_file "$f"
+  ((DRY_RUN)) || sync
+}
+
 cleanup_legacy() {
   # Earlier greetd-based installer from this repo.
   if [[ -f /etc/greetd/config.toml ]] && grep -q 'cage -s' /etc/greetd/config.toml \
@@ -624,20 +644,6 @@ enable_units() {
     systemctl is-active --quiet "$t" 2>/dev/null || run systemctl start "$t"
   done
 
-  # Last, once everything above is enabled: the 15 s hardware watchdog. Any
-  # daemon-reload (including the one "systemctl enable" does) switches it on,
-  # and a Pi Zero busy installing can stall long enough to be reset by it,
-  # leaving the kiosk half installed. On a first install the reboot at the
-  # end turns it on; when the kiosk is already running, reload now.
-  copy_file "$SRC_DIR/config/watchdog.conf" /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf 0644
-  if [[ "$(systemctl show -P RuntimeWatchdogUSec 2>/dev/null || true)" != 15s ]]; then
-    if systemctl is-active --quiet iar-kiosk.service; then
-      run systemctl daemon-reload
-    else
-      NEED_REBOOT=1
-      note "the hardware watchdog turns on at the next reboot"
-    fi
-  fi
   if ((JOURNALD_RESTART)); then
     run systemctl restart systemd-journald
   fi
@@ -786,6 +792,7 @@ else
   bootstrap # execs the checked-out installer (except in --dry-run)
 fi
 
+no_watchdog # first: package installs can trigger a systemd reload too
 load_config
 install_packages
 create_user

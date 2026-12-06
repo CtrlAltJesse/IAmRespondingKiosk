@@ -178,7 +178,12 @@ The installer already applies these settings:
     of during the day.
 
   Uninstalling puts all of these back.
-- The hardware watchdog resets the Pi if it hangs for 15 seconds.
+- The hardware watchdog is off. On a Pi Zero, systemd can pause for longer
+  than the watchdog's 15-second maximum while it reloads its configuration
+  (during installs and package upgrades), and the watchdog would then reset
+  the Pi mid-write. Earlier lite versions turned it on; the installer turns
+  it off again. A crashed kiosk is still restarted by systemd and the health
+  check.
 
 Things you can do yourself:
 - Use a 2 A power supply.
