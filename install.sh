@@ -48,7 +48,6 @@ OPT_BRANCH_SET=0
 OPT_URL=""
 CHANGED=0
 LAST_WRITTEN=0
-WATCHDOG_REEXEC=0
 JOURNALD_RESTART=0
 NEED_REBOOT=0
 WARNINGS=()
@@ -441,9 +440,7 @@ install_units() {
   remove_file /etc/systemd/system/iar-kiosk.service.d/x11.conf # not supported by the lite version
 
   say "Installing system configuration"
-  copy_file "$SRC_DIR/config/watchdog.conf"        /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf 0644
-  WATCHDOG_REEXEC=$LAST_WRITTEN
-  [[ "$(systemctl show -P RuntimeWatchdogUSec 2>/dev/null || true)" == 15s ]] || WATCHDOG_REEXEC=1
+  # The watchdog setting is written last, in enable_units.
   copy_file "$SRC_DIR/config/journald.conf"        /etc/systemd/journald.conf.d/iar-kiosk.conf 0644
   JOURNALD_RESTART=$LAST_WRITTEN
   changed_since_start /etc/systemd/journald.conf.d/iar-kiosk.conf systemd-journald.service && JOURNALD_RESTART=1
@@ -571,13 +568,15 @@ enable_units() {
     systemctl is-active --quiet "$t" 2>/dev/null || run systemctl start "$t"
   done
 
-  # Last, once everything above is enabled: re-executing systemd switches on
-  # the 15 s hardware watchdog, and a Pi Zero busy installing can stall long
-  # enough to be reset by it. When the kiosk isn't running yet (first install)
-  # the reboot at the end applies the watchdog anyway, so skip the re-exec.
-  if ((WATCHDOG_REEXEC)); then
+  # Last, once everything above is enabled: the 15 s hardware watchdog. Any
+  # daemon-reload (including the one "systemctl enable" does) switches it on,
+  # and a Pi Zero busy installing can stall long enough to be reset by it,
+  # leaving the kiosk half installed. On a first install the reboot at the
+  # end turns it on; when the kiosk is already running, reload now.
+  copy_file "$SRC_DIR/config/watchdog.conf" /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf 0644
+  if [[ "$(systemctl show -P RuntimeWatchdogUSec 2>/dev/null || true)" != 15s ]]; then
     if systemctl is-active --quiet iar-kiosk.service; then
-      run systemctl daemon-reexec # picks up RuntimeWatchdogSec
+      run systemctl daemon-reload
     else
       NEED_REBOOT=1
       note "the hardware watchdog turns on at the next reboot"
