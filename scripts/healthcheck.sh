@@ -3,7 +3,7 @@
 # iar-kiosk-healthcheck.timer; output goes to the journal:
 #   journalctl -u iar-kiosk-healthcheck
 #
-# - Logs whether Chromium is running, the SoC temperature and throttling state.
+# - Logs whether the browser (Cog) is running, the SoC temperature and throttling state.
 # - Checks the network (ping the default gateway, resolve the IAR hostname).
 # - If the network was down on the previous run and is back now, restarts
 #   iar-kiosk.service so the dashboard reconnects cleanly.
@@ -19,19 +19,19 @@ warn() { echo "<4>$*"; }
 
 mkdir -p "$STATE_DIR"
 
-# --- Chromium -------------------------------------------------------------
-if pgrep -u kiosk chromium >/dev/null 2>&1; then
-  info "chromium: running"
+# --- Browser (Cog) ----------------------------------------------------------
+if pgrep -u kiosk -x cog >/dev/null 2>&1; then
+  info "browser: running"
 elif systemctl is-active --quiet iar-kiosk.service; then
   started_us="$(systemctl show -P ActiveEnterTimestampMonotonic iar-kiosk.service)"
   uptime_us="$(awk '{printf "%d", $1 * 1000000}' /proc/uptime)"
   if ((uptime_us - started_us < 60000000)); then
-    info "chromium: starting (iar-kiosk.service started less than a minute ago)"
+    info "browser: starting (iar-kiosk.service started less than a minute ago)"
   else
-    warn "chromium: NOT running although iar-kiosk.service is active"
+    warn "browser: NOT running although iar-kiosk.service is active"
   fi
 else
-  warn "chromium: NOT running (iar-kiosk.service is $(systemctl is-active iar-kiosk.service || true))"
+  warn "browser: NOT running (iar-kiosk.service is $(systemctl is-active iar-kiosk.service || true))"
 fi
 
 # --- Temperature and throttling --------------------------------------------
@@ -49,10 +49,10 @@ if command -v vcgencmd >/dev/null 2>&1; then
   fi
 fi
 
-# --- Memory (Chromium on a 1 GB Pi 3B+ runs close to the limit) ---------------
+# --- Memory (a Pi Zero has 512 MB; the dashboard uses most of it) -------------
 mem_avail=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
 swap_used=$(awk '/^SwapTotal:/ {t=$2} /^SwapFree:/ {f=$2} END {print int((t-f)/1024)}' /proc/meminfo)
-if ((mem_avail < 100)); then
+if ((mem_avail < 50)); then
   warn "memory: only ${mem_avail} MB available, ${swap_used} MB swap in use"
 else
   info "memory: ${mem_avail} MB available, ${swap_used} MB swap in use"

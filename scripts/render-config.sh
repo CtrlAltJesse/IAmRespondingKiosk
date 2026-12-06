@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Renders the kiosk's runtime files from /etc/iar-kiosk/kiosk.conf:
 #   /etc/iar-kiosk/kiosk.env                     (no secrets; read by systemd)
-#   <extension>/config.js                         (credentials; root:kiosk 0640)
+#   <extension>/config.js                         (credentials; root:kiosk 0640;
+#                                                 injected by lite-session.sh)
 #
 # Run as root by iar-kiosk.service (ExecStartPre=+...) and by install.sh.
 # Never prints credentials.
@@ -16,7 +17,7 @@ die() { echo "render-config: $*" >&2; exit 1; }
 
 [[ -r "$CONF" ]] || die "cannot read $CONF (run install.sh first)"
 
-KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" DEVICE_SCALE="" CHROMIUM_FLAGS=""
+KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" DEVICE_SCALE="" COG_FLAGS=""
 # shellcheck source=/dev/null
 source "$CONF"
 
@@ -25,14 +26,12 @@ source "$CONF"
 extra_flags=""
 if [[ -n "$DEVICE_SCALE" ]]; then
   [[ "$DEVICE_SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "DEVICE_SCALE must be a number, e.g. 1.25"
-  extra_flags="--force-device-scale-factor=$DEVICE_SCALE"
+  extra_flags="--scale=$DEVICE_SCALE"
 fi
-if [[ -n "$CHROMIUM_FLAGS" ]]; then
-  [[ "$CHROMIUM_FLAGS" =~ ^[A-Za-z0-9=,._:/\ -]+$ ]] || die "CHROMIUM_FLAGS contains unsupported characters"
-  extra_flags="${extra_flags:+$extra_flags }$CHROMIUM_FLAGS"
+if [[ -n "$COG_FLAGS" ]]; then
+  [[ "$COG_FLAGS" =~ ^[A-Za-z0-9=,._:/\ -]+$ ]] || die "COG_FLAGS contains unsupported characters"
+  extra_flags="${extra_flags:+$extra_flags }$COG_FLAGS"
 fi
-
-chromium_bin="$(command -v chromium || command -v chromium-browser || echo /usr/bin/chromium)"
 
 # Escape a value as a JSON string literal (including the quotes).
 json_string() {
@@ -65,8 +64,7 @@ write_if_changed() {
 write_if_changed "$ENV_OUT" root:root 0644 <<EOF
 # Generated from $CONF by render-config.sh -- do not edit. Contains no secrets.
 KIOSK_URL="$KIOSK_URL"
-CHROMIUM_BIN="$chromium_bin"
-CHROMIUM_EXTRA_FLAGS="$extra_flags"
+COG_EXTRA_FLAGS="$extra_flags"
 EOF
 
 tpl="$(<"$EXT_DIR/config.js.tpl")"

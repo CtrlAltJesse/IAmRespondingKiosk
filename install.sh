@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
-# IAmRespondingKiosk installer
+# IAmRespondingKiosk installer -- lite version (branch rpi0)
 #
-# Turns Raspberry Pi OS Lite (Bookworm or Trixie) into a kiosk that boots
-# straight into an IAmResponding dashboard and logs itself in.
+# Turns Raspberry Pi OS Lite (32-bit, Trixie) on a Raspberry Pi Zero / Zero W
+# into a kiosk that boots straight into an IAmResponding dashboard and logs
+# itself in. A Pi Zero has too little memory for Chromium, so the lite version
+# uses Cog (WPE WebKit) instead; see scripts/lite-session.sh.
 #
-#   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/master/install.sh)"
+#   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/CtrlAltJesse/IAmRespondingKiosk/rpi0/install.sh)"
 #
 # Safe to re-run: every step checks before it changes anything.
 # Run with --help for options.
@@ -17,13 +19,15 @@ INSTALL_DIR=/opt/iar-kiosk
 CONF_DIR=/etc/iar-kiosk
 CONF="$CONF_DIR/kiosk.conf"
 STATE_DIR=/var/lib/iar-kiosk
-CHROMIUM_POLICY=/etc/chromium/policies/managed/iar-kiosk.json
 REPO_URL="${IAR_KIOSK_REPO:-https://github.com/CtrlAltJesse/IAmRespondingKiosk.git}"
 KIOSK_USER=kiosk
 DEFAULT_URL=https://dashboard.iamresponding.com
+# Lite installs follow lite release tags (lite-v1.2) or, without one, this
+# branch; never the full version's v1.2 tags or master.
+LITE_BRANCH=rpi0
+LITE_TAG_RE='^lite-v[0-9]+(\.[0-9]+)*$'
 
-PACKAGES=(cage seatd fonts-noto-core git unattended-upgrades zram-tools)
-X11_PACKAGES=(xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils)
+PACKAGES=(cage seatd cog wpewebkit-driver jq fonts-noto-core git unattended-upgrades zram-tools)
 UNITS=(
   iar-kiosk.service
   iar-kiosk-healthcheck.service iar-kiosk-healthcheck.timer
@@ -42,7 +46,6 @@ NO_RESTART=0
 OPT_BRANCH=""
 OPT_BRANCH_SET=0
 OPT_URL=""
-OPT_X11=0
 CHANGED=0
 LAST_WRITTEN=0
 WATCHDOG_REEXEC=0
@@ -140,8 +143,7 @@ Usage: sudo install.sh [options]
 
   --url URL        Dashboard URL (default: https://dashboard.iamresponding.com)
   --branch NAME    Git branch to install and follow for updates
-                   (default: newest release tag, falling back to master)
-  --x11            Use the xinit/X11 fallback instead of cage/Wayland
+                   (default: newest lite-v* release tag, falling back to rpi0)
   --skip-clone     Use the files next to this script instead of cloning
   --dry-run        Show what would change without changing anything
   --uninstall      Remove the kiosk (packages are left installed)
@@ -161,7 +163,6 @@ while (($#)); do
     --dry-run)    DRY_RUN=1 ;;
     --uninstall)  UNINSTALL=1 ;;
     --skip-clone) SKIP_CLONE=1 ;;
-    --x11)        OPT_X11=1 ;;
     --no-restart) NO_RESTART=1 ;; # internal: used by scripts/update.sh
     --branch)     [[ $# -ge 2 ]] || die "--branch needs a value"; OPT_BRANCH=$2; OPT_BRANCH_SET=1; shift ;;
     --branch=*)   OPT_BRANCH=${1#*=}; OPT_BRANCH_SET=1 ;;
@@ -186,7 +187,7 @@ preflight() {
   local problems=() arch=""
   [[ $EUID -eq 0 ]] || problems+=("must run as root (use sudo)")
   if [[ ! -f /etc/debian_version ]] || ! command -v dpkg >/dev/null 2>&1; then
-    problems+=("needs a Debian-based OS (Raspberry Pi OS Lite Bookworm or Trixie)")
+    problems+=("needs a Debian-based OS (Raspberry Pi OS Lite, 32-bit, Trixie)")
   else
     arch="$(dpkg --print-architecture)"
     [[ "$arch" == arm64 || "$arch" == armhf || "$arch" == armel ]] \
@@ -214,10 +215,10 @@ resolve_ref() {
     return
   fi
   local tag
-  # Release tags only (v1.2.3 / 1.2.3): git's version sort would rank
-  # suffixed tags such as v1.2.3-rc1 above v1.2.3.
-  tag="$(git -C "$INSTALL_DIR" tag -l --sort=-v:refname | awk '/^v?[0-9]+(\.[0-9]+)*$/ && !found {print; found=1}')"
-  echo "${tag:-origin/master}"
+  # Lite release tags only (lite-v1.2.3): git's version sort would rank
+  # suffixed tags such as lite-v1.2.3-rc1 above lite-v1.2.3.
+  tag="$(git -C "$INSTALL_DIR" tag -l --sort=-v:refname | grep -E "$LITE_TAG_RE" | head -n1 || true)"
+  echo "${tag:-origin/$LITE_BRANCH}"
 }
 
 bootstrap() {
@@ -228,9 +229,9 @@ bootstrap() {
 
   if ((DRY_RUN)); then
     if [[ -d "$INSTALL_DIR/.git" ]]; then
-      note "[dry-run] would fetch $REPO_URL in $INSTALL_DIR and check out ${branch:-the newest tag}"
+      note "[dry-run] would fetch $REPO_URL in $INSTALL_DIR and check out ${branch:-the newest lite tag}"
     else
-      note "[dry-run] would clone $REPO_URL to $INSTALL_DIR and check out ${branch:-the newest tag}"
+      note "[dry-run] would clone $REPO_URL to $INSTALL_DIR and check out ${branch:-the newest lite tag}"
     fi
     [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/systemd/iar-kiosk.service" ]] \
       || { note "[dry-run] no local copy of the repo to compare against; stopping here"; exit 0; }
@@ -313,7 +314,7 @@ load_config() {
   # Environment values win over the saved file, so remember them first.
   local env_url=${KIOSK_URL:-} env_agency=${IAR_AGENCY:-} env_user=${IAR_USER:-} env_pass=${IAR_PASS:-}
 
-  KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" RESOLUTION="" DEVICE_SCALE="" CHROMIUM_FLAGS="" KIOSK_BRANCH="" KIOSK_DISPLAY=""
+  KIOSK_URL="" IAR_AGENCY="" IAR_USER="" IAR_PASS="" RESOLUTION="" DEVICE_SCALE="" COG_FLAGS="" KIOSK_BRANCH=""
   # Settings from the earlier greetd-based version of this installer.
   if [[ -r /etc/default/iar-kiosk ]]; then
     KIOSK_URL="$(conf_get /etc/default/iar-kiosk KIOSK_URL)"
@@ -329,9 +330,7 @@ load_config() {
   [[ -n "$env_pass" ]] && IAR_PASS=$env_pass
   [[ -n "$OPT_URL" ]]  && KIOSK_URL=$OPT_URL
   ((OPT_BRANCH_SET))   && KIOSK_BRANCH=$OPT_BRANCH
-  ((OPT_X11))          && KIOSK_DISPLAY=x11
   KIOSK_URL=${KIOSK_URL:-$DEFAULT_URL}
-  KIOSK_DISPLAY=${KIOSK_DISPLAY:-wayland}
 
   if [[ -z "$IAR_AGENCY" || -z "$IAR_USER" || -z "$IAR_PASS" ]]; then
     if ((DRY_RUN)); then
@@ -360,10 +359,8 @@ load_config() {
     || die "RESOLUTION must look like 1920x1080 or 1920x1080@60 (got: $RESOLUTION)"
   [[ -z "$DEVICE_SCALE" || "$DEVICE_SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
     || die "DEVICE_SCALE must be a number such as 1.25 (got: $DEVICE_SCALE)"
-  [[ -z "$CHROMIUM_FLAGS" || "$CHROMIUM_FLAGS" =~ ^[A-Za-z0-9=,._:/\ -]+$ ]] \
-    || die "CHROMIUM_FLAGS contains unsupported characters (got: $CHROMIUM_FLAGS)"
-  [[ "$KIOSK_DISPLAY" == wayland || "$KIOSK_DISPLAY" == x11 ]] \
-    || die "KIOSK_DISPLAY must be wayland or x11 (got: $KIOSK_DISPLAY)"
+  [[ -z "$COG_FLAGS" || "$COG_FLAGS" =~ ^[A-Za-z0-9=,._:/\ -]+$ ]] \
+    || die "COG_FLAGS contains unsupported characters (got: $COG_FLAGS)"
 }
 
 write_config() {
@@ -373,7 +370,7 @@ write_config() {
     echo "# IAmResponding kiosk settings. See $INSTALL_DIR/config/kiosk.conf.example"
     echo "# After editing: sudo systemctl restart iar-kiosk"
     local k
-    for k in KIOSK_URL IAR_AGENCY IAR_USER IAR_PASS RESOLUTION DEVICE_SCALE CHROMIUM_FLAGS KIOSK_BRANCH KIOSK_DISPLAY; do
+    for k in KIOSK_URL IAR_AGENCY IAR_USER IAR_PASS RESOLUTION DEVICE_SCALE COG_FLAGS KIOSK_BRANCH; do
       printf '%s=%q\n' "$k" "${!k}"
     done
   } | put_file "$CONF" 0600 root:root --secret
@@ -385,25 +382,16 @@ write_config() {
 install_packages() {
   say "Checking packages"
   local wanted=("${PACKAGES[@]}") missing=() p
-  [[ "$KIOSK_DISPLAY" == x11 ]] && wanted+=("${X11_PACKAGES[@]}")
   [[ -e /sys/class/net/wlan0 ]] && wanted+=(iw)
   for p in "${wanted[@]}"; do pkg_installed "$p" || missing+=("$p"); done
-  local need_chromium=1
-  if pkg_installed chromium || pkg_installed chromium-browser; then need_chromium=0; fi
 
-  if ((${#missing[@]} == 0 && need_chromium == 0)); then
+  if ((${#missing[@]} == 0)); then
     note "all packages already installed"
     return
   fi
+  note "installing ${missing[*]} (on a Pi Zero this can take 30 minutes or more)"
   export DEBIAN_FRONTEND=noninteractive
   run apt-get update -q
-  if ((need_chromium)); then
-    if apt-cache show chromium >/dev/null 2>&1; then
-      missing+=(chromium)
-    else
-      missing+=(chromium-browser)
-    fi
-  fi
   CHANGED=1
   run apt-get install -y -q --no-install-recommends "${missing[@]}"
 }
@@ -426,7 +414,7 @@ create_user() {
 }
 
 render_runtime_config() {
-  say "Rendering kiosk.env and extension config"
+  say "Rendering kiosk.env and the auto-login config"
   if ((DRY_RUN)); then
     note "[dry-run] would run $INSTALL_DIR/scripts/render-config.sh"
     return
@@ -450,11 +438,7 @@ install_units() {
     fi
     copy_file "$SRC_DIR/systemd/$u" "/etc/systemd/system/$u" 0644
   done
-  if [[ "$KIOSK_DISPLAY" == x11 ]]; then
-    copy_file "$SRC_DIR/systemd/iar-kiosk-x11.conf" /etc/systemd/system/iar-kiosk.service.d/x11.conf 0644
-  else
-    remove_file /etc/systemd/system/iar-kiosk.service.d/x11.conf
-  fi
+  remove_file /etc/systemd/system/iar-kiosk.service.d/x11.conf # not supported by the lite version
 
   say "Installing system configuration"
   copy_file "$SRC_DIR/config/watchdog.conf"        /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf 0644
@@ -465,10 +449,6 @@ install_units() {
   changed_since_start /etc/systemd/journald.conf.d/iar-kiosk.conf systemd-journald.service && JOURNALD_RESTART=1
   copy_file "$SRC_DIR/config/20auto-upgrades"      /etc/apt/apt.conf.d/20auto-upgrades 0644
   copy_file "$SRC_DIR/config/52iar-kiosk-upgrades" /etc/apt/apt.conf.d/52iar-kiosk-upgrades 0644
-  # Nobody can click a browser pop-up on a kiosk, so stop Chromium from showing
-  # any: no "Save password?" bubble after the auto-login (it covers part of the
-  # dashboard until the next restart) and no notification/location prompts.
-  copy_file "$SRC_DIR/config/chromium-policy.json" "$CHROMIUM_POLICY" 0644
 }
 
 boot_dir() {
@@ -478,13 +458,14 @@ boot_dir() {
 }
 
 tune_pi() {
-  say "Applying Raspberry Pi 3B+ tuning"
+  say "Applying Raspberry Pi Zero tuning"
   ((DRY_RUN)) || mkdir -p "$STATE_DIR"
 
   # zram swap instead of an SD-card swap file.
   put_file /etc/default/zramswap 0644 root:root <<'EOF'
 # Managed by IAmRespondingKiosk: compressed swap in RAM (about half of RAM).
-ALGO=zstd
+# lz4: much cheaper than zstd on the Pi Zero's single 1 GHz core.
+ALGO=lz4
 PERCENT=50
 PRIORITY=100
 EOF
@@ -618,9 +599,9 @@ summary() {
   note "Dashboard URL : $KIOSK_URL"
   note "IAR agency    : ${IAR_AGENCY:-(not set)}"
   note "IAR username  : $IAR_USER"
-  note "Display       : $KIOSK_DISPLAY"
+  note "Browser       : Cog (WPE WebKit), lite version"
   note "Code          : $INSTALL_DIR @ $(git -C "$INSTALL_DIR" describe --tags --always 2>/dev/null || echo 'local copy')"
-  note "Updates       : ${KIOSK_BRANCH:-newest release tag} (nightly, iar-kiosk-update.timer)"
+  note "Updates       : ${KIOSK_BRANCH:-newest lite release tag, else $LITE_BRANCH} (nightly, iar-kiosk-update.timer)"
   note "Settings      : $CONF"
   note "Logs          : journalctl -t iar-kiosk -f   (service events: -u iar-kiosk)"
   note "Schedules     : browser restart 03:00 daily, reboot Tuesday 02:00, health check every 5 min"
@@ -670,7 +651,6 @@ uninstall() {
   remove_file /etc/systemd/system.conf.d/iar-kiosk-watchdog.conf
   remove_file /etc/systemd/journald.conf.d/iar-kiosk.conf
   remove_file /etc/apt/apt.conf.d/52iar-kiosk-upgrades
-  remove_file "$CHROMIUM_POLICY"
   run systemctl daemon-reload
 
   local boot
@@ -704,8 +684,8 @@ uninstall() {
   [[ -e "$STATE_DIR" ]] && run rm -rf "$STATE_DIR"
 
   echo
-  say "Uninstalled. Packages (cage, chromium, ...) and /etc/default/zramswap were left in place."
-  note "Remove them with: sudo apt-get purge cage seatd chromium zram-tools"
+  say "Uninstalled. Packages (cage, cog, ...) and /etc/default/zramswap were left in place."
+  note "Remove them with: sudo apt-get purge cage seatd cog wpewebkit-driver jq zram-tools"
   note "Reboot to get the login prompt back on tty1: sudo reboot"
 }
 

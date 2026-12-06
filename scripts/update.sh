@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Nightly self-update for the IAmResponding kiosk (iar-kiosk-update.timer).
 #
-# Checks out the newest release tag (or the branch chosen at install time,
-# KIOSK_BRANCH in /etc/iar-kiosk/kiosk.conf), syntax-checks the scripts,
+# Lite version: checks out the newest lite release tag (lite-v1.2), else the
+# rpi0 branch, or the branch chosen at install time (KIOSK_BRANCH in
+# /etc/iar-kiosk/kiosk.conf). Never the full version's v1.2 tags or master,
+# which need more memory than a Pi Zero has. Then syntax-checks the scripts,
 # re-runs the installer to copy units, and restarts the kiosk. Any failure
 # rolls back to the previous commit.
 set -euo pipefail
@@ -30,10 +32,10 @@ git_ fetch --quiet --tags --prune --force origin
 if [[ -n "$branch" ]]; then
   target="origin/$branch"
 else
-  # Release tags only (v1.2.3 / 1.2.3): git's version sort would rank
-  # suffixed tags such as v1.2.3-rc1 above v1.2.3.
-  target="$(git_ tag -l --sort=-v:refname | awk '/^v?[0-9]+(\.[0-9]+)*$/ && !found {print; found=1}')"
-  target="${target:-origin/master}"
+  # Lite release tags only (lite-v1.2.3): git's version sort would rank
+  # suffixed tags such as lite-v1.2.3-rc1 above lite-v1.2.3.
+  target="$(git_ tag -l --sort=-v:refname | grep -E '^lite-v[0-9]+(\.[0-9]+)*$' | head -n1 || true)"
+  target="${target:-origin/rpi0}"
 fi
 
 prev="$(git_ rev-parse HEAD)"

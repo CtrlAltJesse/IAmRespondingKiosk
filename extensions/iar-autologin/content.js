@@ -1,10 +1,11 @@
-// IAR kiosk helper. Runs on https://*.iamresponding.com/* after config.js,
-// in the extension's isolated world (page scripts cannot see the credentials).
+// IAR kiosk helper. Runs on https://*.iamresponding.com/* after config.js.
+// Lite version: scripts/lite-session.sh injects it into every page, with the
+// credentials kept in a closure rather than on the page's window object.
 //
 //  1. Accepts the cookie banner once (#rcc-confirm-button, else a guarded
 //     text fallback inside a cookie/consent container).
 //  2. Fills the login form (agency, username, password) and submits it once
-//     per page. After two failed logins it stops until Chromium restarts, so
+//     per page. After two failed logins it stops until the browser restarts, so
 //     a wrong password can never lock the account out.
 //  3. Hides the mouse pointer after a few seconds without movement.
 //
