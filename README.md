@@ -121,3 +121,6 @@ These two commands show what the kiosk has been doing. Copy their output into yo
 
 ## More details
 Settings, installer options and how it all works are in the [technical reference](docs/reference.md).
+
+## Final Note
+This rewrite was completed completely using Claude Code as a challenge to learn this technology further.
